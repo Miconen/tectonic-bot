@@ -102,14 +102,11 @@ func (c *Client) teammate(ctx context.Context, method, guildID, boss, userID str
 	return err
 }
 
-// DeletedRecord is a record the API deleted, with enough to restore it by
-// hand: value, boss_name and user_ids are what CreateRecord takes.
+// DeletedRecord is a record the API deleted.
 type DeletedRecord struct {
-	RecordID int      `json:"record_id"`
-	BossName string   `json:"boss_name"`
-	Value    int      `json:"value"`
-	Date     string   `json:"date"`
-	UserIDs  []string `json:"user_ids"`
+	RecordID int    `json:"record_id"`
+	BossName string `json:"boss_name"`
+	Value    int    `json:"value"`
 }
 
 // RemoveUserRecords deletes every record the user is on (teammates lose them

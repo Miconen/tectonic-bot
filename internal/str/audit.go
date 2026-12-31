@@ -13,7 +13,7 @@ func Audit(actorID, line string) string {
 }
 
 // AuditCut ends an audit line that was too long for one message.
-const AuditCut = "… and more, see the attached file."
+const AuditCut = "… and more."
 
 func AuditRecordRemoved(recordID int, label string) string {
 	return fmt.Sprintf("removed record `#%d` (%s).", recordID, label)
