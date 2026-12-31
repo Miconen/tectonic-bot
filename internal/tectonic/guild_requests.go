@@ -9,7 +9,6 @@ import (
 
 // GuildUpdate changes guild settings. Nil fields are left as they are.
 type GuildUpdate struct {
-	Multiplier    *int      `json:"multiplier,omitempty"`
 	ModChannelID  *string   `json:"mod_channel_id,omitempty"`
 	LogChannelID  *string   `json:"log_channel_id,omitempty"`
 	PBUpdate      *PBUpdate `json:"pb_update,omitempty"`

@@ -42,27 +42,23 @@ func (c *Cache) List(ctx context.Context, guildID string) ([]tectonic.PointSourc
 	return s, nil
 }
 
-// Resolved is a point source with the guild multiplier applied.
+// Resolved is a point source and the points it gives.
 type Resolved struct {
 	Source string
 	Name   string
 	Points int
 }
 
-// Resolve looks up a source and applies the guild's multiplier. Unlike the TS
-// getPoints, a failed lookup is an error, never a silent 0 (#155).
-func (c *Cache) Resolve(ctx context.Context, guild tectonic.Guild, source string) (Resolved, error) {
-	sources, err := c.List(ctx, guild.GuildID)
+// Resolve looks up a source. Unlike the TS getPoints, a failed lookup is an
+// error, never a silent 0 (#155).
+func (c *Cache) Resolve(ctx context.Context, guildID, source string) (Resolved, error) {
+	sources, err := c.List(ctx, guildID)
 	if err != nil {
 		return Resolved{}, err
 	}
 	for _, s := range sources {
 		if s.Source == source {
-			multiplier := guild.Multiplier
-			if multiplier == 0 {
-				multiplier = 1
-			}
-			return Resolved{Source: s.Source, Name: s.Name, Points: s.Points * multiplier}, nil
+			return Resolved{Source: s.Source, Name: s.Name, Points: s.Points}, nil
 		}
 	}
 	return Resolved{}, &tectonic.APIError{Status: 404, Code: tectonic.CodePointSourceNotFound, Message: fmt.Sprintf("Point source %s not found", source)}

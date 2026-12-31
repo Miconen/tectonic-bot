@@ -72,7 +72,7 @@ func (s *submitter) submit(v variant, data discord.SlashCommandInteractionData, 
 		return reply.UserError(str.PBNotFaster(strings.ToLower(valueLabel(boss)), display(boss, value), display(boss, cutoff)))
 	}
 
-	points, err := s.d.Sources.Resolve(ctx, guild.Guild, clanPBSource)
+	points, err := s.d.Sources.Resolve(ctx, guildID, clanPBSource)
 	if err != nil {
 		return reply.WithOverrides(err, str.GuildErrors(str.GuildArgs{PointSource: clanPBSource}))
 	}
