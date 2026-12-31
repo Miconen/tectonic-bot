@@ -94,7 +94,7 @@ About 660 lines of Go replace about 1,980 lines of TS (the pb commands, their he
 - **`initialize-pb-channel`** deletes old embeds one by one. TS used a bulk delete, which Discord refuses for messages older than two weeks, so old boards were left behind.
 - **Achievement and CA grants clear the cached user**, so autocomplete reflects the change right away.
 - **A record needs its full team.** `/moderation times removeuser` deletes the whole record (the next one moves up), like removing a member has since tectonic-api#82. `/moderation times removeall` deletes every record a member is on and keeps the member. Both redraw the boards they touched.
-- **Destructive commands post an audit line** to the log channel (or the mod channel), without pinging anyone: record removal, `removeuser`, `removeall`, RSN unlinking, achievement and CA removal, event and rank deletion, and negative point grants. Deactivation and leaving still post the full data dump.
+- **Destructive commands post an audit line** to the log channel (or the mod channel), without pinging anyone: record removal, `removeuser`, `removeall`, RSN unlinking, achievement and CA removal, event and rank deletion, and negative point grants. Record removals also attach a JSON file with each deleted record's boss, value, date and whole team, so it can be restored by hand. Deactivation and leaving still post the full data dump.
 
 ### Event commands
 

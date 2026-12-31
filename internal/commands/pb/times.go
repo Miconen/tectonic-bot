@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/handler"
@@ -82,7 +83,7 @@ func (t *times) remove(data discord.SlashCommandInteractionData, e *handler.Comm
 	}
 
 	label := recordLabel(g, rec)
-	t.audit(e, str.AuditRecordRemoved(id, label))
+	t.auditRecords(e, str.AuditRecordRemoved(id, label), []tectonic.DeletedRecord{deletedFrom(g, rec)})
 	msg := str.RecordRemoved(id, label)
 	if rec.Position == 1 {
 		msg += t.redraw(ctx, e, rec.BossName)
@@ -128,10 +129,12 @@ func (t *times) removeTeammate(data discord.SlashCommandInteractionData, e *hand
 	}
 
 	label, recordID := boss, 0
+	var deleted []tectonic.DeletedRecord
 	if rec, ok := topRecordOf(g, boss); ok {
 		label, recordID = recordLabel(g, rec), rec.RecordID
+		deleted = append(deleted, deletedFrom(g, rec))
 	}
-	t.audit(e, str.AuditTeammateRemoved("<@"+user.ID.String()+">", recordID, label))
+	t.auditRecords(e, str.AuditTeammateRemoved("<@"+user.ID.String()+">", recordID, label), deleted)
 	return reply.Ephemeral(ctx, e, str.TeammateRemoved(name, label)+t.redraw(ctx, e, boss))
 }
 
@@ -163,7 +166,7 @@ func (t *times) removeAll(data discord.SlashCommandInteractionData, e *handler.C
 	for i, r := range recs {
 		labels[i] = deletedLabel(g, r)
 	}
-	t.audit(e, str.AuditAllRecordsRemoved("<@"+user.ID.String()+">", labels))
+	t.auditRecords(e, str.AuditAllRecordsRemoved("<@"+user.ID.String()+">", labels), recs)
 
 	msg := str.AllRecordsRemoved(name, labels)
 	if err != nil || !t.redrawAll(ctx, e, g, recs) {
@@ -192,6 +195,29 @@ func (t *times) redrawAll(ctx context.Context, e *handler.CommandEvent, g tecton
 
 func (t *times) audit(e *handler.CommandEvent, line string) {
 	audit.Log(e.Ctx, e.Client().Rest, t.d.API, *e.GuildID(), e.User().ID, line)
+}
+
+// auditRecords posts line with the deleted records attached as JSON, each with
+// its value, date and whole team, so they can be put back by hand.
+func (t *times) auditRecords(e *handler.CommandEvent, line string, recs []tectonic.DeletedRecord) {
+	if len(recs) == 0 {
+		t.audit(e, line)
+		return
+	}
+	name := fmt.Sprintf("records-%d.json", time.Now().UnixMilli())
+	audit.LogJSON(e.Ctx, e.Client().Rest, t.d.API, *e.GuildID(), e.User().ID, line, name, recs)
+}
+
+// deletedFrom describes a board record, with its team, as a deleted record.
+func deletedFrom(g tectonic.DetailedGuild, r tectonic.GuildRecord) tectonic.DeletedRecord {
+	d := tectonic.DeletedRecord{RecordID: r.RecordID, BossName: r.BossName, Value: r.Value, Date: r.Date, UserIDs: []string{}}
+	for _, tm := range g.Teammates {
+		if tm.RecordID == r.RecordID {
+			d.UserIDs = append(d.UserIDs, tm.UserID)
+		}
+	}
+	sort.Strings(d.UserIDs)
+	return d
 }
 
 // picked is the "username" user and the name to show for them.
