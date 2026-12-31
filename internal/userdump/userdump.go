@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
+	"github.com/Miconen/tectonic-bot/internal/audit"
 	"github.com/Miconen/tectonic-bot/internal/tectonic"
 )
 
@@ -27,21 +27,9 @@ const (
 // Post sends the dump as a JSON file, preferring the log channel over the mod
 // channel.
 func Post(ctx context.Context, r rest.Channels, api *tectonic.Client, guildID snowflake.ID, u *tectonic.DetailedUser, reason string) error {
-	guild, err := api.GetGuild(ctx, guildID.String())
+	channelID, err := audit.Channel(ctx, api, guildID)
 	if err != nil {
-		return fmt.Errorf("fetch guild config: %w", err)
-	}
-
-	channel := guild.LogChannelID
-	if channel == nil {
-		channel = guild.ModChannelID
-	}
-	if channel == nil {
-		return errors.New("no log or mod channel configured for guild")
-	}
-	channelID, err := snowflake.Parse(*channel)
-	if err != nil {
-		return fmt.Errorf("parse channel id %q: %w", *channel, err)
+		return err
 	}
 
 	var pretty bytes.Buffer

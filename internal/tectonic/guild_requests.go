@@ -90,7 +90,8 @@ func (c *Client) AddTeammate(ctx context.Context, guildID, boss, userID string) 
 	return c.teammate(ctx, http.MethodPost, guildID, boss, userID)
 }
 
-// RemoveTeammate removes a user from the team of a boss's #1 record.
+// RemoveTeammate removes a user from a boss's #1 record. A record needs its
+// full team, so the API deletes the whole record.
 func (c *Client) RemoveTeammate(ctx context.Context, guildID, boss, userID string) error {
 	return c.teammate(ctx, http.MethodDelete, guildID, boss, userID)
 }
@@ -99,4 +100,21 @@ func (c *Client) teammate(ctx context.Context, method, guildID, boss, userID str
 	body := map[string]string{"guild_id": guildID, "user_id": userID}
 	_, err := c.doJSON(ctx, method, fmt.Sprintf("guilds/%s/teams/boss/%s", guildID, url.PathEscape(boss)), body, nil)
 	return err
+}
+
+// DeletedRecord is a record the API deleted.
+type DeletedRecord struct {
+	RecordID int    `json:"record_id"`
+	BossName string `json:"boss_name"`
+	Value    int    `json:"value"`
+}
+
+// RemoveUserRecords deletes every record the user is on (teammates lose them
+// too) and keeps the user. It returns the deleted records.
+func (c *Client) RemoveUserRecords(ctx context.Context, guildID, userID string) ([]DeletedRecord, error) {
+	var out struct {
+		Records []DeletedRecord `json:"records"`
+	}
+	_, err := c.do(ctx, http.MethodDelete, c.apiURL, fmt.Sprintf("guilds/%s/users/%s/records", guildID, url.PathEscape(userID)), &out)
+	return out.Records, err
 }

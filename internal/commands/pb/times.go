@@ -11,6 +11,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
+	"github.com/Miconen/tectonic-bot/internal/audit"
 	"github.com/Miconen/tectonic-bot/internal/catalog"
 	"github.com/Miconen/tectonic-bot/internal/deps"
 	"github.com/Miconen/tectonic-bot/internal/logging"
@@ -28,9 +29,11 @@ var TimesGroup = Group("times", "Manage clan PB records",
 	Sub("adduser", "Add a user to the team of a boss's clan PB",
 		User("username", "@User tag to add to a time"),
 		Autocomplete("boss", "Boss to add the user to")),
-	Sub("removeuser", "Remove a user from the team of a boss's clan PB",
+	Sub("removeuser", "Remove a user from a boss's clan PB (deletes the record)",
 		User("username", "@User tag to remove from a time"),
 		Autocomplete("boss", "Boss to remove the user from")),
+	Sub("removeall", "Delete every PB record a user is on (teammates lose them too)",
+		User("username", "@User tag whose records to delete")),
 	Sub("initialize-pb-channel", "Post the leaderboard embeds in this channel"),
 )
 
@@ -41,7 +44,8 @@ func RegisterTimes(r handler.Router, d deps.Deps) {
 		r.SlashCommand("/remove", t.remove)
 		r.Autocomplete("/remove", t.recordAutocomplete)
 		r.SlashCommand("/adduser", t.teammate(d.API.AddTeammate, str.TeammateAdded))
-		r.SlashCommand("/removeuser", t.teammate(d.API.RemoveTeammate, str.TeammateRemoved))
+		r.SlashCommand("/removeuser", t.removeTeammate)
+		r.SlashCommand("/removeall", t.removeAll)
 		r.Autocomplete("/adduser", t.bossAutocomplete)
 		r.Autocomplete("/removeuser", t.bossAutocomplete)
 		r.SlashCommand("/initialize-pb-channel", t.initialize)
@@ -76,7 +80,9 @@ func (t *times) remove(data discord.SlashCommandInteractionData, e *handler.Comm
 		return reply.WithOverrides(err, str.RecordErrors())
 	}
 
-	msg := str.RecordRemoved(id, recordLabel(g, rec))
+	label := recordLabel(g, rec)
+	t.audit(e, str.AuditRecordRemoved(id, label))
+	msg := str.RecordRemoved(id, label)
 	if rec.Position == 1 {
 		msg += t.redraw(ctx, e, rec.BossName)
 	}
@@ -88,11 +94,7 @@ type teamCall func(ctx context.Context, guildID, boss, userID string) error
 func (t *times) teammate(call teamCall, done func(user, boss string) string) handler.SlashCommandHandler {
 	return func(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
 		ctx := e.Ctx
-		user := data.User("username")
-		name := user.EffectiveName()
-		if m, ok := data.OptMember("username"); ok && m.Nick != nil {
-			name = *m.Nick
-		}
+		user, name := picked(data)
 		boss := data.String("boss")
 		if err := reply.Defer(ctx, e, true); err != nil {
 			return err
@@ -102,6 +104,103 @@ func (t *times) teammate(call teamCall, done func(user, boss string) string) han
 		}
 		return reply.Ephemeral(ctx, e, done(name, boss)+t.redraw(ctx, e, boss))
 	}
+}
+
+// removeTeammate takes a user off a boss's #1 record. A record needs its full
+// team, so the API deletes the whole record and the next one moves up.
+func (t *times) removeTeammate(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+	ctx := e.Ctx
+	user, name := picked(data)
+	boss := data.String("boss")
+	if err := reply.Defer(ctx, e, true); err != nil {
+		return err
+	}
+	guildID := e.GuildID().String()
+	// Read the record first: the reply and audit line describe it, and it's
+	// gone afterwards.
+	g, err := t.d.API.GetDetailedGuild(ctx, guildID)
+	if err != nil {
+		return reply.WithOverrides(err, str.RecordErrors())
+	}
+	if err := t.d.API.RemoveTeammate(ctx, guildID, boss, user.ID.String()); err != nil {
+		return reply.WithOverrides(err, str.RecordErrors())
+	}
+
+	label, recordID := boss, 0
+	if rec, ok := topRecordOf(g, boss); ok {
+		label, recordID = recordLabel(g, rec), rec.RecordID
+	}
+	t.audit(e, str.AuditTeammateRemoved("<@"+user.ID.String()+">", recordID, label))
+	return reply.Ephemeral(ctx, e, str.TeammateRemoved(name, label)+t.redraw(ctx, e, boss))
+}
+
+// removeAll deletes every record the user is on and redraws each board that
+// showed one of them.
+func (t *times) removeAll(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+	ctx := e.Ctx
+	user, name := picked(data)
+	if err := reply.Defer(ctx, e, true); err != nil {
+		return err
+	}
+	guildID := e.GuildID().String()
+	recs, err := t.d.API.RemoveUserRecords(ctx, guildID, user.ID.String())
+	if err != nil {
+		return reply.WithOverrides(err, str.AccountErrors(str.AccountArgs{Username: name}))
+	}
+	if len(recs) == 0 {
+		return reply.Ephemeral(ctx, e, str.NoRecordsToRemove(name))
+	}
+
+	// The bosses are still there after the delete, so one fetch gives both
+	// the labels and the boards to redraw.
+	g, err := t.d.API.GetDetailedGuild(ctx, guildID)
+	if err != nil {
+		logging.Logger(ctx).Warn("Records deleted but guild fetch failed", "err", err)
+	}
+	sort.SliceStable(recs, func(i, j int) bool { return deletedKey(g, recs[i]) < deletedKey(g, recs[j]) })
+	labels := make([]string, len(recs))
+	for i, r := range recs {
+		labels[i] = deletedLabel(g, r)
+	}
+	t.audit(e, str.AuditAllRecordsRemoved("<@"+user.ID.String()+">", labels))
+
+	msg := str.AllRecordsRemoved(name, labels)
+	if err != nil || !t.redrawAll(ctx, e, g, recs) {
+		msg += "\n-# " + str.PBFailedUpdatingEmbed
+	}
+	return reply.Ephemeral(ctx, e, msg)
+}
+
+// redrawAll redraws each category that held one of recs. It reports whether
+// every redraw worked.
+func (t *times) redrawAll(ctx context.Context, e *handler.CommandEvent, g tectonic.DetailedGuild, recs []tectonic.DeletedRecord) bool {
+	ok, done := true, map[string]bool{}
+	for _, r := range recs {
+		c, found := categoryFor(g, r.BossName)
+		if !found || done[c.Name] {
+			continue
+		}
+		done[c.Name] = true
+		if err := redrawCategory(ctx, e.Client().Rest, *e.GuildID(), g, c); err != nil {
+			logging.Logger(ctx).Warn("Failed to update leaderboard embed", "category", c.Name, "err", err)
+			ok = false
+		}
+	}
+	return ok
+}
+
+func (t *times) audit(e *handler.CommandEvent, line string) {
+	audit.Log(e.Ctx, e.Client().Rest, t.d.API, *e.GuildID(), e.User().ID, line)
+}
+
+// picked is the "username" user and the name to show for them.
+func picked(data discord.SlashCommandInteractionData) (discord.User, string) {
+	user := data.User("username")
+	name := user.EffectiveName()
+	if m, ok := data.OptMember("username"); ok && m.Nick != nil {
+		name = *m.Nick
+	}
+	return user, name
 }
 
 // redraw updates the boss's embed and returns a warning line if that failed.
@@ -192,6 +291,33 @@ func bossOf(g tectonic.DetailedGuild, name string) (tectonic.Boss, bool) {
 		}
 	}
 	return tectonic.Boss{}, false
+}
+
+// topRecordOf is the boss's #1 record.
+func topRecordOf(g tectonic.DetailedGuild, boss string) (tectonic.GuildRecord, bool) {
+	for _, r := range g.Records {
+		if r.BossName == boss && r.Position == 1 {
+			return r, true
+		}
+	}
+	return tectonic.GuildRecord{}, false
+}
+
+// deletedKey sorts deleted records by category, then boss.
+func deletedKey(g tectonic.DetailedGuild, r tectonic.DeletedRecord) string {
+	if b, ok := bossOf(g, r.BossName); ok {
+		return b.Category + "|" + b.DisplayName
+	}
+	return "~" + r.BossName
+}
+
+// deletedLabel describes a record the API already deleted.
+func deletedLabel(g tectonic.DetailedGuild, r tectonic.DeletedRecord) string {
+	b, ok := bossOf(g, r.BossName)
+	if !ok {
+		return fmt.Sprintf("`#%d` %s", r.RecordID, r.BossName)
+	}
+	return fmt.Sprintf("`#%d` %s | %s - %s", r.RecordID, b.Category, b.DisplayName, display(b, r.Value))
 }
 
 // recordLabel is "Category | Boss #1 - 01:23.40".

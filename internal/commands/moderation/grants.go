@@ -18,6 +18,8 @@ type grantAction struct {
 	call   func(ctx context.Context, guildID, userID, name string) error
 	errors func(username, name string) str.Overrides
 	done   func(name, username string) string
+	// audit, if set, is logged after a removal: func(name, user mention).
+	audit func(name, user string) string
 }
 
 func (m *mod) runGrant(a grantAction) handler.SlashCommandHandler {
@@ -36,6 +38,9 @@ func (m *mod) runGrant(a grantAction) handler.SlashCommandHandler {
 			return reply.WithOverrides(err, a.errors(username, name))
 		}
 		m.d.Catalog.UserChanged(guildID, userID)
+		if a.audit != nil {
+			m.audit(e, a.audit(name, mention(member)))
+		}
 		return reply.Text(ctx, e, a.done(name, username))
 	}
 }

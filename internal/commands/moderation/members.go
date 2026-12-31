@@ -1,6 +1,7 @@
 package moderation
 
 import (
+	"github.com/Miconen/tectonic-bot/internal/audit"
 	"github.com/disgoorg/disgo/discord"
 
 	"github.com/Miconen/tectonic-bot/internal/ranks"
@@ -25,3 +26,8 @@ func rankMember(m discord.Member) ranks.Member {
 }
 
 func mention(m discord.Member) string { return "<@" + m.User.ID.String() + ">" }
+
+// audit posts a line about a destructive action to the log channel.
+func (m *mod) audit(e *cmdEvent, line string) {
+	audit.Log(e.Ctx, e.Client().Rest, m.d.API, *e.GuildID(), e.User().ID, line)
+}

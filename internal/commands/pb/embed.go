@@ -158,8 +158,16 @@ func updateEmbed(ctx context.Context, api *tectonic.Client, r rest.Rest, guildID
 		return err
 	}
 	c, ok := categoryFor(g, bossName)
-	if !ok || c.messageID == "" || g.PBChannelID == nil {
+	if !ok {
 		return errors.New("no leaderboard embed for this boss")
+	}
+	return redrawCategory(ctx, r, guildID, g, c)
+}
+
+// redrawCategory edits one category's leaderboard embed from g.
+func redrawCategory(ctx context.Context, r rest.Rest, guildID snowflake.ID, g tectonic.DetailedGuild, c boardCategory) error {
+	if c.messageID == "" || g.PBChannelID == nil {
+		return errors.New("no leaderboard embed for this category")
 	}
 	channelID, err := snowflake.Parse(*g.PBChannelID)
 	if err != nil {

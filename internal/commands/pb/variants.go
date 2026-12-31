@@ -40,6 +40,7 @@ var variants = []variant{
 	{name: "toa", timeDesc: "ToA pb time", maxPlayers: 8, raidLevel: true, bossFor: toa},
 	{name: "tob", timeDesc: "Tob pb time", maxPlayers: 5, bossFor: bySize("tob")},
 	{name: "hmt", timeDesc: "HMT pb time", maxPlayers: 5, bossFor: bySize("hmt")},
+	{name: "tfa", timeDesc: "The Fractured Archive pb time", maxPlayers: 5, bossFor: bySize("tfa")},
 	{name: "nightmare", timeDesc: "Nightmare pb time", maxPlayers: 5, category: "Nightmare", validate: nightmare},
 	{name: "titans", timeDesc: "Royal Titans pb time", maxPlayers: 2, requiredPlayers: 1, bossFor: bySize("royal_titans")},
 	{name: "yama", timeDesc: "Yama pb time", maxPlayers: 2, requiredPlayers: 1, bossFor: bySize("yama")},

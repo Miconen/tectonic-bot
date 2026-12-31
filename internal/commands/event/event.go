@@ -11,6 +11,7 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/handler"
 
+	"github.com/Miconen/tectonic-bot/internal/audit"
 	"github.com/Miconen/tectonic-bot/internal/catalog"
 	"github.com/Miconen/tectonic-bot/internal/deps"
 	"github.com/Miconen/tectonic-bot/internal/members"
@@ -158,6 +159,7 @@ func (ev *events) remove(data cmdData, e *cmdEvent) error {
 		return reply.WithOverrides(err, str.EventErrors(event.Name, ""))
 	}
 	ev.d.Catalog.EventsChanged(guildID)
+	audit.Log(ctx, e.Client().Rest, ev.d.API, *e.GuildID(), e.User().ID, str.AuditEventRemoved(event.Name))
 	return reply.Ephemeral(ctx, e, str.EventDeleted(event.Name))
 }
 

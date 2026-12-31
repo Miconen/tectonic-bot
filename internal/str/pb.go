@@ -59,6 +59,16 @@ func TeammateAdded(user, boss string) string {
 	return fmt.Sprintf("%s Added **%s** to the team for the **%s** clan PB.", Check, user, boss)
 }
 
-func TeammateRemoved(user, boss string) string {
-	return fmt.Sprintf("%s Removed **%s** from the team for the **%s** clan PB.", Check, user, boss)
+// TeammateRemoved: a record needs its full team, so removing someone deletes
+// the record.
+func TeammateRemoved(user, label string) string {
+	return fmt.Sprintf("%s Removed **%s** from %s. The record was deleted, since a record needs its full team.", Check, user, label)
+}
+
+func AllRecordsRemoved(user string, labels []string) string {
+	return fmt.Sprintf("%s Deleted all %d PB records of **%s**. Their teammates lose these records too:\n%s", Check, len(labels), user, bullets(labels))
+}
+
+func NoRecordsToRemove(user string) string {
+	return fmt.Sprintf("**%s** isn't on any PB records.", user)
 }
