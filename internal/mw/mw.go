@@ -26,6 +26,11 @@ func Context(next handler.Handler) handler.Handler {
 	return func(e *handler.InteractionEvent) error {
 		ctx := logging.WithActor(logging.WithID(e.Ctx, e.ID().String()), e.User().ID.String())
 		ctx = logging.With(ctx, "username", e.User().Username, "type", typeName(e.Type()))
+		name := e.User().EffectiveName()
+		if m := e.Member(); m != nil {
+			name = m.EffectiveName()
+		}
+		ctx = logging.WithActorName(ctx, name)
 		if e.GuildID() != nil {
 			ctx = logging.With(ctx, "guild_id", e.GuildID().String())
 		}

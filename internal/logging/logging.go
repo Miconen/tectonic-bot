@@ -12,9 +12,10 @@ import (
 )
 
 type (
-	idKey    struct{}
-	actorKey struct{}
-	attrsKey struct{}
+	idKey        struct{}
+	actorKey     struct{}
+	actorNameKey struct{}
+	attrsKey     struct{}
 )
 
 // WithCorrelationID returns a context carrying a fresh request ID and the ID
@@ -43,6 +44,19 @@ func CorrelationID(ctx context.Context) string {
 // both services.
 func WithActor(ctx context.Context, userID string) context.Context {
 	return With(context.WithValue(ctx, actorKey{}, userID), "user_id", userID)
+}
+
+// WithActorName records the actor's display name at the time. It's sent to the
+// API as X-Actor-Name, which keeps it in the change history (tectonic-api ADR
+// 0001), so old entries stay readable after renames and leaves.
+func WithActorName(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, actorNameKey{}, name)
+}
+
+// ActorName returns the context's actor display name, or "".
+func ActorName(ctx context.Context) string {
+	n, _ := ctx.Value(actorNameKey{}).(string)
+	return n
 }
 
 // Actor returns the context's user ID, or "".
