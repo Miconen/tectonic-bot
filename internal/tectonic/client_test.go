@@ -43,17 +43,22 @@ func TestGetUser(t *testing.T) {
 }
 
 func TestSendsRequestID(t *testing.T) {
-	var got, actor string
+	var got, actor, name, client string
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		got, actor = r.Header.Get("X-Request-ID"), r.Header.Get("X-Actor-ID")
+		name, client = r.Header.Get("X-Actor-Name"), r.Header.Get("X-Client")
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`[]`))
 	})
 
 	ctx := logging.WithActor(logging.WithID(context.Background(), "1234567890"), "555")
+	ctx = logging.WithActorName(ctx, "Teemu 🐸")
 	c.GetUser(ctx, "1", ByUserID("42"))
 	if got != "1234567890" || actor != "555" {
 		t.Errorf("X-Request-ID = %q, X-Actor-ID = %q", got, actor)
+	}
+	if name != "Teemu%20%F0%9F%90%B8" || client != "bot" {
+		t.Errorf("X-Actor-Name = %q, X-Client = %q", name, client)
 	}
 
 	c.GetUser(context.Background(), "1", ByUserID("42"))

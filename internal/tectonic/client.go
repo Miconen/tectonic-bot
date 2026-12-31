@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -80,6 +81,12 @@ func (c *Client) send(ctx context.Context, method, base, path string, body []byt
 	if actor := logging.Actor(ctx); actor != "" {
 		req.Header.Set("X-Actor-ID", actor)
 	}
+	// Recorded with every write in the API's change history (tectonic-api#126).
+	// Header values must be ASCII, so the name is percent-encoded.
+	if name := logging.ActorName(ctx); name != "" {
+		req.Header.Set("X-Actor-Name", url.PathEscape(name))
+	}
+	req.Header.Set("X-Client", "bot")
 	req.Header.Set("User-Agent", "tectonic-bot")
 
 	res, err := c.http.Do(req)
