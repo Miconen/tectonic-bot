@@ -120,6 +120,7 @@ func (m *mod) rankDelete(data cmdData, e *cmdEvent) error {
 		return reply.WithOverrides(err, str.RankErrors(name))
 	}
 	m.d.Ranks.Invalidate(guildID)
+	m.audit(e, str.AuditRankDeleted(name))
 	return reply.Text(ctx, e, str.RankDeleted(name))
 }
 

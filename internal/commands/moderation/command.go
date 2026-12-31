@@ -138,15 +138,15 @@ func Register(r handler.Router, d deps.Deps) {
 		})
 
 		r.Route("/achievements", func(r handler.Router) {
-			r.SlashCommand("/grant", m.runGrant(grantAction{m.giveAchievement, str.AchievementErrors, str.AchievementGranted}))
-			r.SlashCommand("/remove", m.runGrant(grantAction{m.removeAchievement, str.AchievementErrors, str.AchievementRemoved}))
+			r.SlashCommand("/grant", m.runGrant(grantAction{m.giveAchievement, str.AchievementErrors, str.AchievementGranted, nil}))
+			r.SlashCommand("/remove", m.runGrant(grantAction{m.removeAchievement, str.AchievementErrors, str.AchievementRemoved, str.AuditAchievementRemoved}))
 			r.Autocomplete("/grant", m.achievementAutocomplete(false))
 			r.Autocomplete("/remove", m.achievementAutocomplete(true))
 		})
 
 		r.Route("/ca", func(r handler.Router) {
-			r.SlashCommand("/grant", m.runGrant(grantAction{d.API.GiveUserCombatAchievement, caErrors, str.CAGranted}))
-			r.SlashCommand("/remove", m.runGrant(grantAction{d.API.RemoveUserCombatAchievement, caErrors, str.CARemoved}))
+			r.SlashCommand("/grant", m.runGrant(grantAction{d.API.GiveUserCombatAchievement, caErrors, str.CAGranted, nil}))
+			r.SlashCommand("/remove", m.runGrant(grantAction{d.API.RemoveUserCombatAchievement, caErrors, str.CARemoved, str.AuditCARemoved}))
 			r.Autocomplete("/grant", m.caAutocomplete(false))
 			r.Autocomplete("/remove", m.caAutocomplete(true))
 		})

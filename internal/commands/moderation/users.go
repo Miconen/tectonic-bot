@@ -121,6 +121,7 @@ func (m *mod) rsnRemove(data cmdData, e *cmdEvent) error {
 		return reply.WithOverrides(err, str.AccountErrors(str.AccountArgs{Username: name, RSN: rsn}))
 	}
 	m.d.Catalog.UserChanged(guildID, userID)
+	m.audit(e, str.AuditRSNRemoved(rsn, mention(member)))
 	return reply.Text(ctx, e, str.RSNRemoved(rsn, name))
 }
 

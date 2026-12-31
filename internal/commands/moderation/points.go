@@ -15,7 +15,14 @@ import (
 )
 
 func (m *mod) pointsGive(data cmdData, e *cmdEvent) error {
-	return m.giveOne(e, data, tectonic.CustomPoints(data.Int("amount")), "")
+	amount := data.Int("amount")
+	if err := m.giveOne(e, data, tectonic.CustomPoints(amount), ""); err != nil {
+		return err
+	}
+	if amount < 0 {
+		m.audit(e, str.AuditPointsTaken(-amount, "<@"+data.User("username").ID.String()+">"))
+	}
+	return nil
 }
 
 func (m *mod) pointsSource(data cmdData, e *cmdEvent) error {
@@ -27,7 +34,14 @@ func (m *mod) pointsRole(data cmdData, e *cmdEvent) error {
 }
 
 func (m *mod) pointsRoleByPoints(data cmdData, e *cmdEvent) error {
-	return m.giveRole(e, data.Role("role"), tectonic.CustomPoints(data.Int("amount")), "")
+	amount, role := data.Int("amount"), data.Role("role")
+	if err := m.giveRole(e, role, tectonic.CustomPoints(amount), ""); err != nil {
+		return err
+	}
+	if amount < 0 {
+		m.audit(e, str.AuditPointsTaken(-amount, "everyone with <@&"+role.ID.String()+">"))
+	}
+	return nil
 }
 
 func (m *mod) giveOne(e *cmdEvent, data cmdData, p tectonic.Points, source string) error {
