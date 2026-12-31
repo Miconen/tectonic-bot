@@ -76,13 +76,13 @@ About 660 lines of Go replace about 1,980 lines of TS (the pb commands, their he
 - **Two moderators can't approve the same request at once.** The second gets "already being handled".
 - **`/accept` and `/deny` autocomplete only lists this server's requests**, and filters by what you type.
 - **#165:** buttons use route-style IDs (`/request/accept/<id>`), and approval logs include the request kind and label.
-- **Fewer API calls per submission.** One guild call gives the records, multiplier, mod channel and position count. Leaderboard embeds fetch only the members they show, over REST.
+- **Fewer API calls per submission.** One guild call gives the records, mod channel and position count. Leaderboard embeds fetch only the members they show, over REST.
 - **ToA raid level** is a whole number from 0 to 600, enforced by Discord.
 
 ### Moderation commands
 
-- **#145: guild settings live under `/moderation settings`** (`modchannel`, `logchannel`, `multiplier`, `positioncount`), and every settings change replies with From → To using one shared helper (`str.Updated`). `/moderation ranks update` does the same for each field it changes. The old `/moderation modchannel`, `/moderation logchannel` and `/moderation points setmultiplier` are gone.
-- **Multiplier is a whole number from 1 to 10**, enforced by Discord. The API only accepts that, but TS offered any decimal and then showed an API error.
+- **#145: guild settings live under `/moderation settings`** (`modchannel`, `logchannel`, `positioncount`), and every settings change replies with From → To using one shared helper (`str.Updated`). `/moderation ranks update` does the same for each field it changes. The old `/moderation modchannel`, `/moderation logchannel` and `/moderation points setmultiplier` are gone.
+- **No point multiplier.** `/moderation settings multiplier` is gone: it was never above 1 and was applied inconsistently (Miconen/tectonic-api#118).
 - **Point amounts are whole numbers.** The API's custom points route takes an integer, so `1.5` used to fail with a confusing error.
 - **Giving points to someone who isn't activated says so.** The API answers "point source not found" when no user was updated, which is what TS showed.
 - **Role awards only send activated members**, in chunks of 50 so a large role doesn't overflow the URL. TS sent every member with the role, and the whole award failed if none were activated.
@@ -109,7 +109,7 @@ About 660 lines of Go replace about 1,980 lines of TS (the pb commands, their he
 ### Bingo, help and status
 
 - **`/bingo setup` looks up every RSN in one API call** (in chunks of 50) instead of one call per player, and matches RSNs without caring about case. A competition ID that doesn't exist on WOM gets a clear message.
-- **`/help points` leaves out point sources the server doesn't have**, and all values include the server multiplier.
+- **`/help points` leaves out point sources the server doesn't have**.
 - **The status list drops a duplicate** ("Blast Furnace" was listed twice), and the rotation starts only once even if the bot reconnects.
 
 ### Design differences

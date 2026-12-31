@@ -51,7 +51,7 @@ func (s *service) split(data discord.SlashCommandInteractionData, e *handler.Com
 	}
 
 	source := data.String("value")
-	pts, err := s.d.Sources.Resolve(ctx, guild, source)
+	pts, err := s.d.Sources.Resolve(ctx, guild.GuildID, source)
 	if err != nil {
 		return reply.WithOverrides(err, str.GuildErrors(str.GuildArgs{PointSource: source}))
 	}
@@ -88,7 +88,7 @@ func (r *splitRequest) Accept(ctx context.Context, env approval.Env) (approval.R
 	if err != nil {
 		return approval.Result{}, err
 	}
-	// The amount was resolved (multiplier included) when the request was made,
+	// The amount was resolved when the request was made,
 	// so moderators approve exactly what the preview showed.
 	awarded, err := award.Give(ctx, r.d, env.Client.Rest, env.GuildID, ms, tectonic.CustomPoints(r.points.Points))
 	if err != nil {

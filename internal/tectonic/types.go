@@ -67,7 +67,6 @@ type GuildRank struct {
 
 type Guild struct {
 	GuildID       string  `json:"guild_id"`
-	Multiplier    int     `json:"multiplier"`
 	PBChannelID   *string `json:"pb_channel_id"`
 	ModChannelID  *string `json:"mod_channel_id"`
 	LogChannelID  *string `json:"log_channel_id"`

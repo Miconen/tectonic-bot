@@ -68,7 +68,7 @@ func (h *help) ranks(_ discord.SlashCommandInteractionData, e *handler.CommandEv
 	return reply.Text(ctx, e, strings.Join(lines, "\n"))
 }
 
-// points shows each source with the server multiplier applied. Sources the
+// points shows each source's value. Sources the
 // server doesn't have are left out instead of showing "undefined" as TS did.
 func (h *help) points(_ discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
 	ctx := e.Ctx
@@ -108,14 +108,14 @@ func (h *help) split(_ discord.SlashCommandInteractionData, e *handler.CommandEv
 	return reply.Text(ctx, e, str.HelpSplit(pts("split_low"), pts("split_medium"), pts("split_high")))
 }
 
-// resolver returns a lookup for point values with the guild multiplier.
+// resolver returns a lookup for the guild's point values.
 func (h *help) resolver(e *handler.CommandEvent) (func(source string) (int, bool), error) {
-	guild, err := h.d.API.GetGuild(e.Ctx, e.GuildID().String())
-	if err != nil {
+	guildID := e.GuildID().String()
+	if _, err := h.d.Sources.List(e.Ctx, guildID); err != nil {
 		return nil, reply.WithOverrides(err, str.GuildErrors(str.GuildArgs{}))
 	}
 	return func(source string) (int, bool) {
-		r, err := h.d.Sources.Resolve(e.Ctx, guild, source)
+		r, err := h.d.Sources.Resolve(e.Ctx, guildID, source)
 		return r.Points, err == nil
 	}, nil
 }

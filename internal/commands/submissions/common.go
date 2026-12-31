@@ -37,7 +37,7 @@ type service struct {
 }
 
 // begin defers, checks every player is activated and loads the guild config
-// (needed for the mod channel and multiplier). Every submission starts here.
+// (needed for the mod channel). Every submission starts here.
 func (s *service) begin(ctx context.Context, e *handler.CommandEvent, players []team.Player) (tectonic.Guild, error) {
 	if err := reply.Defer(ctx, e, false); err != nil {
 		return tectonic.Guild{}, err

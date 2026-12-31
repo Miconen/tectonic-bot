@@ -1,8 +1,6 @@
 package moderation
 
 import (
-	"strconv"
-
 	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
 	"github.com/Miconen/tectonic-bot/internal/tectonic"
@@ -62,16 +60,6 @@ func (m *mod) setLogChannel(data cmdData, e *cmdEvent) error {
 		show:   func(g tectonic.Guild) string { return str.ChannelMention(g.LogChannelID) },
 		update: tectonic.GuildUpdate{LogChannelID: &id},
 		to:     str.ChannelMention(&id),
-	})
-}
-
-func (m *mod) setMultiplier(data cmdData, e *cmdEvent) error {
-	n := data.Int("multiplier")
-	return m.updateSetting(e, setting{
-		field:  "Point multiplier",
-		show:   func(g tectonic.Guild) string { return "x" + strconv.Itoa(g.Multiplier) },
-		update: tectonic.GuildUpdate{Multiplier: &n},
-		to:     "x" + strconv.Itoa(n),
 	})
 }
 
