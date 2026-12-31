@@ -127,6 +127,7 @@ type GuildRecord struct {
 	BossName string `json:"boss_name"`
 	RecordID int    `json:"record_id"`
 	Position int    `json:"position"`
+	Date     string `json:"date"`
 }
 
 type RecordTeammate struct {

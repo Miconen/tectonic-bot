@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/handler"
@@ -20,6 +21,7 @@ import (
 	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
 	"github.com/Miconen/tectonic-bot/internal/tectonic"
+	"github.com/Miconen/tectonic-bot/internal/userdump"
 )
 
 // TimesGroup is /moderation times. It lives here because it edits the same
@@ -82,7 +84,7 @@ func (t *times) remove(data discord.SlashCommandInteractionData, e *handler.Comm
 	}
 
 	label := recordLabel(g, rec)
-	t.audit(e, str.AuditRecordRemoved(id, label))
+	t.auditRecords(e, str.AuditRecordRemoved(id, label), []restorable{restorableOf(g, rec)})
 	msg := str.RecordRemoved(id, label)
 	if rec.Position == 1 {
 		msg += t.redraw(ctx, e, rec.BossName)
@@ -128,10 +130,12 @@ func (t *times) removeTeammate(data discord.SlashCommandInteractionData, e *hand
 	}
 
 	label, recordID := boss, 0
+	var deleted []restorable
 	if rec, ok := topRecordOf(g, boss); ok {
 		label, recordID = recordLabel(g, rec), rec.RecordID
+		deleted = append(deleted, restorableOf(g, rec))
 	}
-	t.audit(e, str.AuditTeammateRemoved("<@"+user.ID.String()+">", recordID, label))
+	t.auditRecords(e, str.AuditTeammateRemoved("<@"+user.ID.String()+">", recordID, label), deleted)
 	return reply.Ephemeral(ctx, e, str.TeammateRemoved(name, label)+t.redraw(ctx, e, boss))
 }
 
@@ -144,6 +148,23 @@ func (t *times) removeAll(data discord.SlashCommandInteractionData, e *handler.C
 		return err
 	}
 	guildID := e.GuildID().String()
+	// Snapshot the member first, like deactivation does: the dump lists every
+	// record they're on with its date and whole team, so the records (their
+	// teammates' included) can be restored by hand.
+	u, err := t.d.API.GetUser(ctx, guildID, tectonic.ByUserID(user.ID.String()))
+	if err != nil {
+		return reply.WithOverrides(err, str.AccountErrors(str.AccountArgs{Username: name}))
+	}
+	if u == nil {
+		return reply.UserError(str.NotActivated(name))
+	}
+	if len(u.Records) == 0 {
+		return reply.Ephemeral(ctx, e, str.NoRecordsToRemove(name))
+	}
+	if err := userdump.Post(ctx, e.Client().Rest, t.d.API, *e.GuildID(), u, userdump.ReasonRecordsRemoved); err != nil {
+		logging.Logger(ctx).Warn("Failed to dump member's data before removing their records", "err", err)
+	}
+
 	recs, err := t.d.API.RemoveUserRecords(ctx, guildID, user.ID.String())
 	if err != nil {
 		return reply.WithOverrides(err, str.AccountErrors(str.AccountArgs{Username: name}))
@@ -192,6 +213,39 @@ func (t *times) redrawAll(ctx context.Context, e *handler.CommandEvent, g tecton
 
 func (t *times) audit(e *handler.CommandEvent, line string) {
 	audit.Log(e.Ctx, e.Client().Rest, t.d.API, *e.GuildID(), e.User().ID, line)
+}
+
+// restorable is a deleted record as attached to its audit line: boss_name,
+// value and user_ids are what creating a record takes, so it can be put back
+// by hand. removeall attaches the member's full dump instead.
+type restorable struct {
+	RecordID int      `json:"record_id"`
+	BossName string   `json:"boss_name"`
+	Value    int      `json:"value"`
+	Date     string   `json:"date"`
+	UserIDs  []string `json:"user_ids"`
+}
+
+// auditRecords posts line with the deleted records attached as JSON.
+func (t *times) auditRecords(e *handler.CommandEvent, line string, recs []restorable) {
+	if len(recs) == 0 {
+		t.audit(e, line)
+		return
+	}
+	name := fmt.Sprintf("records-%d.json", time.Now().UnixMilli())
+	audit.LogJSON(e.Ctx, e.Client().Rest, t.d.API, *e.GuildID(), e.User().ID, line, name, recs)
+}
+
+// restorableOf is a board record with its team.
+func restorableOf(g tectonic.DetailedGuild, r tectonic.GuildRecord) restorable {
+	d := restorable{RecordID: r.RecordID, BossName: r.BossName, Value: r.Value, Date: r.Date, UserIDs: []string{}}
+	for _, tm := range g.Teammates {
+		if tm.RecordID == r.RecordID {
+			d.UserIDs = append(d.UserIDs, tm.UserID)
+		}
+	}
+	sort.Strings(d.UserIDs)
+	return d
 }
 
 // picked is the "username" user and the name to show for them.

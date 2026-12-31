@@ -5,9 +5,13 @@
 package audit
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
@@ -39,10 +43,30 @@ func Channel(ctx context.Context, api *tectonic.Client, guildID snowflake.ID) (s
 	return id, nil
 }
 
+// maxContent is Discord's message length limit.
+const maxContent = 2000
+
 // Log posts "<@actor> line" to the log channel without pinging anyone. It
 // never fails the command: the action already happened, so a failure is only
 // logged.
 func Log(ctx context.Context, r rest.Channels, api *tectonic.Client, guildID, actor snowflake.ID, line string) {
+	post(ctx, r, api, guildID, actor, line, nil)
+}
+
+// LogJSON is Log with data attached as an indented JSON file called name, so
+// what was deleted can be restored by hand. The data matters more than the
+// line, so a line too long for one message is cut short instead of failing.
+func LogJSON(ctx context.Context, r rest.Channels, api *tectonic.Client, guildID, actor snowflake.ID, line, name string, data any) {
+	b, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		logging.Logger(ctx).Error("Audit data not encoded", "err", err)
+		post(ctx, r, api, guildID, actor, line, nil)
+		return
+	}
+	post(ctx, r, api, guildID, actor, line, discord.NewFile(name, "", bytes.NewReader(b)))
+}
+
+func post(ctx context.Context, r rest.Channels, api *tectonic.Client, guildID, actor snowflake.ID, line string, file *discord.File) {
 	log := logging.Logger(ctx)
 	log.Info("Audit", "line", line)
 
@@ -51,11 +75,29 @@ func Log(ctx context.Context, r rest.Channels, api *tectonic.Client, guildID, ac
 		log.Warn("Audit line not posted", "err", err)
 		return
 	}
-	_, err = r.CreateMessage(channel, discord.MessageCreate{
-		Content:         str.Audit(actor.String(), line),
+	msg := discord.MessageCreate{
+		Content:         fit(str.Audit(actor.String(), line)),
 		AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}},
-	}, rest.WithCtx(ctx))
-	if err != nil {
+	}
+	if file != nil {
+		msg.Files = []*discord.File{file}
+	}
+	if _, err := r.CreateMessage(channel, msg, rest.WithCtx(ctx)); err != nil {
 		log.Warn("Audit line not posted", "err", err)
 	}
+}
+
+// fit cuts content to Discord's limit at a line break, saying it was cut.
+func fit(content string) string {
+	if len(content) <= maxContent {
+		return content
+	}
+	cut := content[:maxContent-len(str.AuditCut)-1]
+	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
+		cut = cut[:i]
+	}
+	for !utf8.ValidString(cut) {
+		cut = cut[:len(cut)-1]
+	}
+	return cut + "\n" + str.AuditCut
 }

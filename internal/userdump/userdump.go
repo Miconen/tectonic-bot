@@ -1,6 +1,7 @@
 // Package userdump posts a user's full API payload to the guild's log channel
 // before their data is deleted (utils/dumpUserData.ts). Leaving the server and
-// /moderation status deactivate both use it.
+// /moderation status deactivate both use it, and so does
+// /moderation times removeall, before it deletes the member's records.
 package userdump
 
 import (
@@ -22,6 +23,9 @@ import (
 const (
 	ReasonLeft        = "Leaving Server"
 	ReasonDeactivated = "Deactivation"
+	// ReasonRecordsRemoved is /moderation times removeall: the member stays,
+	// their records go.
+	ReasonRecordsRemoved = "All PB records removed"
 )
 
 // Post sends the dump as a JSON file, preferring the log channel over the mod
