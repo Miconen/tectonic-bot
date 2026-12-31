@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/handler"
@@ -293,6 +294,32 @@ func bossOf(g tectonic.DetailedGuild, name string) (tectonic.Boss, bool) {
 	return tectonic.Boss{}, false
 }
 
+// recordChoice is recordLabel plus the last 4 digits of each player's ID, so
+// records with close values can be told apart (as in the TS record picker).
+func recordChoice(g tectonic.DetailedGuild, r tectonic.GuildRecord) string {
+	var ids []string
+	for _, t := range g.Teammates {
+		if t.RecordID == r.RecordID {
+			ids = append(ids, t.UserID[max(len(t.UserID)-4, 0):])
+		}
+	}
+	label := recordLabel(g, r)
+	if len(ids) > 0 {
+		label += " | " + strings.Join(ids, ", ")
+	}
+	return label
+}
+
+// bossChoice is "Category | Boss - 01:23.40 (139 ticks)" for a #1 record, as
+// in the TS boss picker.
+func bossChoice(g tectonic.DetailedGuild, r tectonic.GuildRecord) string {
+	b, ok := bossOf(g, r.BossName)
+	if !ok {
+		return r.BossName
+	}
+	return fmt.Sprintf("%s | %s - %s", b.Category, b.DisplayName, displayWithTicks(b, r.Value))
+}
+
 // topRecordOf is the boss's #1 record.
 func topRecordOf(g tectonic.DetailedGuild, boss string) (tectonic.GuildRecord, bool) {
 	for _, r := range g.Records {
@@ -343,7 +370,7 @@ func (t *times) recordAutocomplete(e *handler.AutocompleteEvent) error {
 		return recs[i].Position < recs[j].Position
 	})
 	return e.AutocompleteResult(catalog.Choices(recs, e.Data.Focused().String(),
-		func(r tectonic.GuildRecord) string { return truncate(recordLabel(g, r), 100) },
+		func(r tectonic.GuildRecord) string { return truncate(recordChoice(g, r), 100) },
 		func(r tectonic.GuildRecord) string { return strconv.Itoa(r.RecordID) }))
 }
 
@@ -361,7 +388,7 @@ func (t *times) bossAutocomplete(e *handler.AutocompleteEvent) error {
 		}
 	}
 	return e.AutocompleteResult(catalog.Choices(tops, e.Data.Focused().String(),
-		func(r tectonic.GuildRecord) string { return truncate(recordLabel(g, r), 100) },
+		func(r tectonic.GuildRecord) string { return truncate(bossChoice(g, r), 100) },
 		func(r tectonic.GuildRecord) string { return r.BossName }))
 }
 
