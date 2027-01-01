@@ -42,7 +42,9 @@ func (r *request) DenyMessage() string {
 func (r *request) Accept(ctx context.Context, env approval.Env) (approval.Result, error) {
 	guildID := env.GuildID.String()
 
-	rec, err := r.d.API.NewRecord(ctx, guildID, tectonic.NewRecord{UserIDs: r.team, Value: r.value, BossName: r.boss.Name})
+	// A member's approved request gives the clan PB points; the API gives
+	// them with the record, in one write, if it takes #1.
+	rec, err := r.d.API.NewRecord(ctx, guildID, tectonic.NewRecord{UserIDs: r.team, Value: r.value, BossName: r.boss.Name, AwardPoints: true})
 	if err != nil {
 		return approval.Result{}, reply.WithOverrides(err, str.RecordErrors())
 	}
@@ -61,12 +63,12 @@ func (r *request) Accept(ctx context.Context, env approval.Env) (approval.Result
 			res.Warnings = append(res.Warnings, str.PBFailedUpdatingEmbed)
 		}
 
-		// The record is saved at this point, so a points failure must not make
-		// the moderator retry (that would submit the record twice).
-		awarded, err := r.award(ctx, env)
+		// Record and points are saved at this point; only the roles and the
+		// summary can still fail, and a retry would submit the record twice.
+		awarded, err := r.report(ctx, env, rec.PointsGiven)
 		if err != nil {
-			logging.Logger(ctx).Error("Failed to award PB points", "err", err)
-			res.Warnings = append(res.Warnings, str.PBPointsFailed(reply.MessageFor(ctx, err)))
+			logging.Logger(ctx).Error("Failed to sync roles for PB points", "err", err)
+			res.Warnings = append(res.Warnings, str.PBRolesFailed(reply.MessageFor(ctx, err)))
 		} else {
 			lines = append(lines, awarded)
 		}
@@ -76,7 +78,9 @@ func (r *request) Accept(ctx context.Context, env approval.Env) (approval.Result
 	return res, nil
 }
 
-func (r *request) award(ctx context.Context, env approval.Env) (string, error) {
+// report syncs rank roles for the points the API gave with the record and
+// returns the summary lines.
+func (r *request) report(ctx context.Context, env approval.Env, given []tectonic.PointsResponse) (string, error) {
 	found, err := members.Fetch(ctx, env.Client.Rest, env.GuildID, r.team)
 	if err != nil {
 		return "", err
@@ -87,5 +91,5 @@ func (r *request) award(ctx context.Context, env approval.Env) (string, error) {
 			list = append(list, m)
 		}
 	}
-	return award.Give(ctx, r.d, env.Client.Rest, env.GuildID, list, tectonic.PresetPoints(clanPBSource))
+	return award.Report(ctx, r.d, env.Client.Rest, env.GuildID, list, given)
 }

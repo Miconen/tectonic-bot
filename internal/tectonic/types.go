@@ -111,6 +111,9 @@ type NewRecord struct {
 	UserIDs  []string `json:"user_ids"`
 	Value    int      `json:"value"`
 	BossName string   `json:"boss_name"`
+	// AwardPoints has the API give each member the guild's clan_pb points
+	// if the record takes #1, in the same write.
+	AwardPoints bool `json:"award_points,omitempty"`
 }
 
 type RecordResponse struct {
@@ -119,6 +122,8 @@ type RecordResponse struct {
 	OldValue int    `json:"value_old"`
 	RecordID int    `json:"record_id"`
 	Position *int   `json:"position"`
+	// PointsGiven is set when AwardPoints was and the record took #1.
+	PointsGiven []PointsResponse `json:"points_given"`
 }
 
 type GuildRecord struct {

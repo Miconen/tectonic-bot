@@ -23,12 +23,9 @@ const ChunkSize = 50
 // Give gives points to members, updates rank roles and returns the summary
 // message (awardPoints in TS).
 func Give(ctx context.Context, d deps.Deps, roles ranks.RoleEditor, guildID snowflake.ID, members []discord.Member, p tectonic.Points) (string, error) {
-	byID := make(map[string]discord.Member, len(members))
 	ids := make([]string, 0, len(members))
 	for _, m := range members {
-		id := m.User.ID.String()
-		byID[id] = m
-		ids = append(ids, id)
+		ids = append(ids, m.User.ID.String())
 	}
 
 	// IDs go in the URL, so large role awards are sent in chunks.
@@ -39,6 +36,17 @@ func Give(ctx context.Context, d deps.Deps, roles ranks.RoleEditor, guildID snow
 			return "", err
 		}
 		res = append(res, part...)
+	}
+	return Report(ctx, d, roles, guildID, members, res)
+}
+
+// Report updates rank roles for points the API has already given and
+// returns the summary message. Give uses it, and so do writes that give
+// points themselves (a PB record with award_points).
+func Report(ctx context.Context, d deps.Deps, roles ranks.RoleEditor, guildID snowflake.ID, members []discord.Member, res []tectonic.PointsResponse) (string, error) {
+	byID := make(map[string]discord.Member, len(members))
+	for _, m := range members {
+		byID[m.User.ID.String()] = m
 	}
 
 	rankList := d.Ranks.Get(ctx, guildID.String())

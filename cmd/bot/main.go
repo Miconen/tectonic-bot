@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/lmittmann/tint"
 
 	"github.com/Miconen/tectonic-bot/internal/catalog"
+	"github.com/Miconen/tectonic-bot/internal/changefeed"
 	"github.com/Miconen/tectonic-bot/internal/commands"
 	"github.com/Miconen/tectonic-bot/internal/config"
 	"github.com/Miconen/tectonic-bot/internal/deps"
@@ -66,6 +68,10 @@ func main() {
 	}
 	d := deps.Deps{API: api, Ranks: ranks.NewCache(api), Sources: pointsrc.New(api), Catalog: cat, Wom: wom.New()}
 
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var startFeed sync.Once
+
 	r := handler.New()
 	r.Use(mw.Context, mw.ReplyErrors, mw.RequireGuild, mw.APIHealthy(api))
 	commands.Register(r, d, bosses)
@@ -94,6 +100,10 @@ func main() {
 				return
 			}
 			slog.Info("Bot started", "guilds", len(ids))
+
+			// Follow changes from every app (tectonic-api#97). Ready fires
+			// again on gateway reconnects; the feed reconnects on its own.
+			startFeed.Do(func() { go newFeed(d, e.Client()).Run(ctx) })
 		}),
 	)
 	if err != nil {
@@ -110,4 +120,27 @@ func main() {
 	s := make(chan os.Signal, 1)
 	signal.Notify(s, syscall.SIGINT, syscall.SIGTERM)
 	<-s
+}
+
+// newFeed wires the change feed to the bot's cached guilds.
+func newFeed(d deps.Deps, client *bot.Client) *changefeed.Feed {
+	caches := client.Caches
+	inGuild := func(id snowflake.ID) bool {
+		_, ok := caches.Guild(id)
+		return ok || caches.IsGuildUnready(id)
+	}
+	return &changefeed.Feed{
+		API:     d.API,
+		Rest:    client.Rest,
+		Ranks:   d.Ranks,
+		Catalog: d.Catalog,
+		InGuild: inGuild,
+		Guilds: func() []snowflake.ID {
+			ids := caches.UnreadyGuildIDs()
+			for g := range caches.Guilds() {
+				ids = append(ids, g.ID)
+			}
+			return ids
+		},
+	}
 }

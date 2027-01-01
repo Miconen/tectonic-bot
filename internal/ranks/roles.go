@@ -71,3 +71,32 @@ func ApplyTransition(ctx context.Context, r RoleEditor, guildID snowflake.ID, m 
 	}
 	return t, nil
 }
+
+// Reconcile gives the member the rank role for their points if they don't
+// have exactly that rank role already. It reports whether it changed
+// anything. Used for changes made outside this bot's own command, so it can
+// run twice for the same change without harm.
+func Reconcile(ctx context.Context, r RoleEditor, guildID snowflake.ID, m Member, ranks []Rank, points int) (bool, error) {
+	tier := TierFor(points, ranks)
+	var want snowflake.ID
+	if tier != nil && tier.RoleID != nil {
+		if id, err := snowflake.Parse(*tier.RoleID); err == nil {
+			want = id
+		}
+	}
+
+	correct := want == 0 || slices.Contains(m.RoleIDs, want)
+	for _, rank := range ranks {
+		if rank.RoleID == nil {
+			continue
+		}
+		id, err := snowflake.Parse(*rank.RoleID)
+		if err == nil && id != want && slices.Contains(m.RoleIDs, id) {
+			correct = false
+		}
+	}
+	if correct {
+		return false, nil
+	}
+	return true, SyncRoles(ctx, r, guildID, m, ranks, tier)
+}
