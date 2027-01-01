@@ -15,6 +15,8 @@ func TestReadChanges(t *testing.T) {
 		"id: 7\nevent: records.changed\ndata: {\"guild_id\":\"g\",\"bosses\":[\"vardorvis\"]}\n\n" +
 		"id: 7\r\nevent: points.changed\r\ndata: {\"guild_id\":\"g\",\"user_ids\":[\"a\",\"b\"]}\r\n\r\n" +
 		"id: 8\nevent: something.new\ndata: {}\n\n" +
+		"id: 8\nevent: requests.created\ndata: {\"guild_id\":\"g\",\"request_ids\":[4]}\n\n" +
+		"id: 8\nevent: requests.resolved\ndata: {\"guild_id\":\"g\",\"request_ids\":[3]}\n\n" +
 		"id: 9\nevent: records.changed\ndata: not json\n\n"
 
 	var got []Change
@@ -25,6 +27,7 @@ func TestReadChanges(t *testing.T) {
 	want := []Change{
 		{ActionID: "7", Records: &RecordsChanged{GuildID: "g", Bosses: []string{"vardorvis"}}},
 		{ActionID: "7", Points: &PointsChanged{GuildID: "g", UserIDs: []string{"a", "b"}}},
+		{ActionID: "8", Requests: &RequestsResolved{GuildID: "g", RequestIDs: []int64{3}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)

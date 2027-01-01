@@ -4,14 +4,19 @@ package award
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/Miconen/tectonic-bot/internal/deps"
+	"github.com/Miconen/tectonic-bot/internal/members"
 	"github.com/Miconen/tectonic-bot/internal/ranks"
 	"github.com/Miconen/tectonic-bot/internal/str"
 	"github.com/Miconen/tectonic-bot/internal/tectonic"
@@ -86,4 +91,55 @@ func Format(displayName string, given, total int, t ranks.Transition) string {
 		}
 	}
 	return out
+}
+
+// SyncRoles gives each member the rank role for their current points, where
+// it's wrong. Members who were removed, or left Discord, are skipped. It reads
+// points from the API, so it's right however the points changed.
+func SyncRoles(ctx context.Context, api *tectonic.Client, rankCache *ranks.Cache, r rest.Rest, guildID snowflake.ID, userIDs []string) error {
+	rankList := rankCache.Get(ctx, guildID.String())
+	if !slices.ContainsFunc(rankList, func(r ranks.Rank) bool { return r.RoleID != nil }) {
+		return nil
+	}
+
+	points := map[string]int{}
+	for chunk := range slices.Chunk(userIDs, ChunkSize) {
+		users, err := api.GetUsers(ctx, guildID.String(), tectonic.ByUserID(chunk...))
+		if errors.Is(err, tectonic.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			points[u.UserID] = u.Points
+		}
+	}
+
+	found, err := members.Fetch(ctx, r, guildID, slices.Collect(maps.Keys(points)))
+	if err != nil {
+		return err
+	}
+	for id, m := range found {
+		changed, err := ranks.Reconcile(ctx, r, guildID, ranks.Member{ID: m.User.ID, RoleIDs: m.RoleIDs}, rankList, points[id])
+		if err != nil {
+			return err
+		}
+		if changed {
+			slog.Info("Synced rank role", "guild_id", guildID, "user_id", m.User.ID, "points", points[id])
+		}
+	}
+	return nil
+}
+
+// Summary renders points the API already gave, one line per member with their
+// rank change, without touching roles: for messages rendered from what the
+// API holds, whose roles the change feed syncs.
+func Summary(rankList []ranks.Rank, given []tectonic.PointsResponse, name func(userID string) string) string {
+	lines := make([]string, 0, len(given))
+	for _, g := range given {
+		t := ranks.GetTransition(rankList, g.Points-g.GivenPoints, g.Points)
+		lines = append(lines, Format(name(g.UserID), g.GivenPoints, g.Points, t))
+	}
+	return strings.Join(lines, "\n")
 }

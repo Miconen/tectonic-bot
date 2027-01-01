@@ -5,91 +5,68 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/disgoorg/disgo/discord"
-
 	"github.com/Miconen/tectonic-bot/internal/approval"
 	"github.com/Miconen/tectonic-bot/internal/award"
 	"github.com/Miconen/tectonic-bot/internal/deps"
 	"github.com/Miconen/tectonic-bot/internal/logging"
-	"github.com/Miconen/tectonic-bot/internal/members"
-	"github.com/Miconen/tectonic-bot/internal/pointsrc"
-	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
 	"github.com/Miconen/tectonic-bot/internal/tectonic"
 )
 
-// request is a PB waiting for approval (strategies/pb.ts).
-type request struct {
+// kind renders PB requests from what the API holds (strategies/pb.ts). The
+// API creates the record on approval, and gives the clan PB points fixed
+// when the request was made if it takes #1.
+type kind struct {
 	d      deps.Deps
-	boss   tectonic.Boss
-	value  int
-	team   []string
-	points pointsrc.Resolved
+	bosses Bosses
 }
 
-func (r *request) Kind() string { return "pb" }
-
-func (r *request) title() string { return r.boss.Category + ": " + r.boss.DisplayName }
-
-func (r *request) Label() string {
-	return fmt.Sprintf("PB: %s %s — %d players", r.boss.DisplayName, display(r.boss, r.value), len(r.team))
+// boss is the request's boss, or a bare one named after it if the boss list
+// doesn't have it.
+func (k kind) boss(r tectonic.MemberRequest) tectonic.Boss {
+	if b, ok := k.bosses[r.BossName]; ok {
+		return b
+	}
+	return tectonic.Boss{Name: r.BossName, DisplayName: r.BossName}
 }
 
-func (r *request) DenyMessage() string {
-	return str.PBDenied(r.title(), r.points.Name, r.points.Points)
+func title(b tectonic.Boss) string { return b.Category + ": " + b.DisplayName }
+
+func (k kind) sourceName(ctx context.Context, r tectonic.MemberRequest) string {
+	return k.d.Sources.Name(ctx, r.GuildID, clanPBSource)
 }
 
-func (r *request) Accept(ctx context.Context, env approval.Env) (approval.Result, error) {
-	guildID := env.GuildID.String()
-
-	// A member's approved request gives the clan PB points; the API gives
-	// them with the record, in one write, if it takes #1.
-	rec, err := r.d.API.NewRecord(ctx, guildID, tectonic.NewRecord{UserIDs: r.team, Value: r.value, BossName: r.boss.Name, AwardPoints: true})
-	if err != nil {
-		return approval.Result{}, reply.WithOverrides(err, str.RecordErrors())
-	}
-	if rec.Position == nil {
-		return approval.Result{Message: str.PBNotNewRecord}, nil
-	}
-	logging.Logger(ctx).Info("New clan record", "position", *rec.Position, "boss", rec.BossName, "value", rec.Value)
-
-	lines := []string{str.PBNew(*rec.Position, r.title(), valueLabel(r.boss), displayWithTicks(r.boss, rec.Value), r.points.Name, r.points.Points)}
-	var res approval.Result
-
-	// Only a new #1 updates the board and gives points.
-	if *rec.Position == 1 {
-		if err := updateEmbed(ctx, r.d.API, env.Client.Rest, env.GuildID, r.boss.Name); err != nil {
-			logging.Logger(ctx).Warn("Failed to update leaderboard embed", "err", err)
-			res.Warnings = append(res.Warnings, str.PBFailedUpdatingEmbed)
-		}
-
-		// Record and points are saved at this point; only the roles and the
-		// summary can still fail, and a retry would submit the record twice.
-		awarded, err := r.report(ctx, env, rec.PointsGiven)
-		if err != nil {
-			logging.Logger(ctx).Error("Failed to sync roles for PB points", "err", err)
-			res.Warnings = append(res.Warnings, str.PBRolesFailed(reply.MessageFor(ctx, err)))
-		} else {
-			lines = append(lines, awarded)
-		}
-	}
-
-	res.Message = strings.Join(lines, "\n")
-	return res, nil
+func (k kind) Label(_ context.Context, r tectonic.MemberRequest, _ approval.Names) string {
+	b := k.boss(r)
+	return fmt.Sprintf("PB: %s %s — %d players", b.DisplayName, display(b, r.Value), len(r.UserIDs))
 }
 
-// report syncs rank roles for the points the API gave with the record and
-// returns the summary lines.
-func (r *request) report(ctx context.Context, env approval.Env, given []tectonic.PointsResponse) (string, error) {
-	found, err := members.Fetch(ctx, env.Client.Rest, env.GuildID, r.team)
-	if err != nil {
-		return "", err
+func (k kind) Denied(ctx context.Context, r tectonic.MemberRequest, _ approval.Names) string {
+	return str.PBDenied(title(k.boss(r)), k.sourceName(ctx, r), r.Points)
+}
+
+func (k kind) Approved(ctx context.Context, r tectonic.MemberRequest, names approval.Names) string {
+	if r.Outcome == nil || r.Outcome.Record == nil || r.Outcome.Record.Position == nil {
+		return str.PBNotNewRecord
 	}
-	list := make([]discord.Member, 0, len(found))
-	for _, id := range r.team {
-		if m, ok := found[id]; ok {
-			list = append(list, m)
-		}
+	b, rec := k.boss(r), r.Outcome.Record
+	lines := []string{str.PBNew(*rec.Position, title(b), valueLabel(b), displayWithTicks(b, rec.Value), k.sourceName(ctx, r), r.Points)}
+	if len(r.Outcome.PointsGiven) > 0 {
+		lines = append(lines, award.Summary(k.d.Ranks.Get(ctx, r.GuildID), r.Outcome.PointsGiven, names.Of))
 	}
-	return award.Report(ctx, r.d, env.Client.Rest, env.GuildID, list, given)
+	return strings.Join(lines, "\n")
+}
+
+// AfterApprove redraws the board at once for a new #1, rather than waiting
+// for the change feed.
+func (k kind) AfterApprove(ctx context.Context, env approval.Env, r tectonic.MemberRequest) []string {
+	if r.Outcome == nil || r.Outcome.Record == nil || r.Outcome.Record.Position == nil || *r.Outcome.Record.Position != 1 {
+		return nil
+	}
+	logging.Logger(ctx).Info("New clan record", "boss", r.BossName, "value", r.Outcome.Record.Value)
+	if err := updateEmbed(ctx, k.d.API, env.Rest, env.GuildID, r.BossName); err != nil {
+		logging.Logger(ctx).Warn("Failed to update leaderboard embed", "err", err)
+		return []string{str.PBFailedUpdatingEmbed}
+	}
+	return nil
 }

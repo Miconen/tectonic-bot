@@ -19,6 +19,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/lmittmann/tint"
 
+	"github.com/Miconen/tectonic-bot/internal/approval"
 	"github.com/Miconen/tectonic-bot/internal/catalog"
 	"github.com/Miconen/tectonic-bot/internal/changefeed"
 	"github.com/Miconen/tectonic-bot/internal/commands"
@@ -74,7 +75,8 @@ func main() {
 
 	r := handler.New()
 	r.Use(mw.Context, mw.ReplyErrors, mw.RequireGuild, mw.APIHealthy(api))
-	commands.Register(r, d, bosses)
+	approvals := approval.New(d)
+	commands.Register(r, d, bosses, approvals)
 
 	client, err := disgo.New(cfg.Token,
 		// Only what the bot uses: guild info, and member leave events.
@@ -103,7 +105,7 @@ func main() {
 
 			// Follow changes from every app (tectonic-api#97). Ready fires
 			// again on gateway reconnects; the feed reconnects on its own.
-			startFeed.Do(func() { go newFeed(d, e.Client()).Run(ctx) })
+			startFeed.Do(func() { go newFeed(d, approvals, e.Client()).Run(ctx) })
 		}),
 	)
 	if err != nil {
@@ -123,18 +125,19 @@ func main() {
 }
 
 // newFeed wires the change feed to the bot's cached guilds.
-func newFeed(d deps.Deps, client *bot.Client) *changefeed.Feed {
+func newFeed(d deps.Deps, approvals *approval.Service, client *bot.Client) *changefeed.Feed {
 	caches := client.Caches
 	inGuild := func(id snowflake.ID) bool {
 		_, ok := caches.Guild(id)
 		return ok || caches.IsGuildUnready(id)
 	}
 	return &changefeed.Feed{
-		API:     d.API,
-		Rest:    client.Rest,
-		Ranks:   d.Ranks,
-		Catalog: d.Catalog,
-		InGuild: inGuild,
+		API:      d.API,
+		Rest:     client.Rest,
+		Ranks:    d.Ranks,
+		Catalog:  d.Catalog,
+		Requests: approvals,
+		InGuild:  inGuild,
 		Guilds: func() []snowflake.ID {
 			ids := caches.UnreadyGuildIDs()
 			for g := range caches.Guilds() {

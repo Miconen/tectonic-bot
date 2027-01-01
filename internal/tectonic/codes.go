@@ -62,6 +62,9 @@ const (
 	CodeWomCompetitionNotFinished
 	CodeWomGroupNotFound
 	CodeTeamSizeWrong // the team doesn't have the number of members the boss takes
+	CodeRequestNotFound
+	CodeRequestResolved // already approved, denied or cancelled
+	CodeCAAlreadyDone   // every member already has the combat achievement
 )
 
 // Server-side errors
@@ -79,7 +82,7 @@ const CodeUntreated Code = 10000
 func (c Code) Known() bool {
 	switch {
 	case c >= CodeWrongParams && c <= CodeAPIRateLimited,
-		c >= CodeGuildNotFound && c <= CodeTeamSizeWrong,
+		c >= CodeGuildNotFound && c <= CodeCAAlreadyDone,
 		c >= CodeAPIUnavailable && c <= CodeWomRateLimited,
 		c == CodeUntreated:
 		return true

@@ -84,3 +84,12 @@ func (c *Cache) Choices(ctx context.Context, guildID, typed string) ([]discord.A
 	}
 	return choices, nil
 }
+
+// Name is a source's display name, falling back to the source itself when it
+// can't be looked up: for rendering, where a failed lookup mustn't fail.
+func (c *Cache) Name(ctx context.Context, guildID, source string) string {
+	if r, err := c.Resolve(ctx, guildID, source); err == nil && r.Name != "" {
+		return r.Name
+	}
+	return source
+}

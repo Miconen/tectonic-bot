@@ -14,7 +14,6 @@ import (
 	"github.com/Miconen/tectonic-bot/internal/deps"
 	"github.com/Miconen/tectonic-bot/internal/opt"
 	"github.com/Miconen/tectonic-bot/internal/preview"
-	"github.com/Miconen/tectonic-bot/internal/ranks"
 	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
 	"github.com/Miconen/tectonic-bot/internal/team"
@@ -78,14 +77,17 @@ func (s *service) ca(data discord.SlashCommandInteractionData, e *handler.Comman
 	if sourceName == "" {
 		sourceName = entry.PointSource
 	}
-	// Only new completers gain points, so only they are previewed (the TS bot
-	// previewed points for everyone).
-	pv := preview.Render(fresh, users, s.d.Ranks.Get(ctx, guild.GuildID), entry.Points)
-
+	// Everyone on it gets the points, also those who already had the CA:
+	// helping others counts.
+	ids := team.IDs(players)
 	return s.approvals.Post(ctx, e, guild, approval.Submission{
-		Content:    str.CARequestSubmitted(name, players[0].Name, sourceName, entry.Points, already, fresh, pv),
 		Screenshot: data.Attachment("screenshot"),
-		Request:    &caRequest{d: s.d, name: name, sourceName: sourceName, points: entry.Points, team: team.IDs(players)},
+		Request:    tectonic.NewMemberRequest{Kind: tectonic.RequestKindCA, UserIDs: ids, CAName: name},
+		Errors:     str.CombatAchievementErrors(name),
+		Content: func(r tectonic.MemberRequest) string {
+			pv := preview.Render(ids, users, s.d.Ranks.Get(ctx, guild.GuildID), r.Points)
+			return str.CARequestSubmitted(name, players[0].Name, sourceName, r.Points, already, fresh, pv)
+		},
 	})
 }
 
@@ -111,54 +113,25 @@ func (s *service) caAutocomplete(e *handler.AutocompleteEvent) error {
 		func(ca tectonic.CombatAchievement) string { return ca.Name }))
 }
 
-type caRequest struct {
-	d          deps.Deps
-	name       string
-	sourceName string
-	points     int
-	team       []string
+// caKind: every member completes the CA and gets its points.
+type caKind struct{ d deps.Deps }
+
+func (k caKind) sourceName(ctx context.Context, r tectonic.MemberRequest) string {
+	return k.d.Sources.Name(ctx, r.GuildID, r.PointSource)
 }
 
-func (r *caRequest) Kind() string { return "ca" }
-
-func (r *caRequest) Label() string {
-	return fmt.Sprintf("CA: %s | %dpts — %d players", r.name, r.points, len(r.team))
+func (k caKind) Label(_ context.Context, r tectonic.MemberRequest, _ approval.Names) string {
+	return fmt.Sprintf("CA: %s | %dpts — %d players", r.CAName, r.Points, len(r.UserIDs))
 }
 
-func (r *caRequest) DenyMessage() string { return str.CADenied(r.sourceName, r.points, r.name) }
+func (k caKind) Denied(ctx context.Context, r tectonic.MemberRequest, _ approval.Names) string {
+	return str.CADenied(k.sourceName(ctx, r), r.Points, r.CAName)
+}
 
-func (r *caRequest) Accept(ctx context.Context, env approval.Env) (approval.Result, error) {
-	guildID := env.GuildID.String()
-	res, err := r.d.API.CompleteCombatAchievement(ctx, guildID, r.name, r.team)
-	if err != nil {
-		return approval.Result{}, reply.WithOverrides(err, str.CombatAchievementErrors(r.name))
+func (k caKind) Approved(ctx context.Context, r tectonic.MemberRequest, names approval.Names) string {
+	lines := []string{str.CAApproved(k.sourceName(ctx, r), r.Points)}
+	if r.Outcome != nil && len(r.Outcome.PointsGiven) > 0 {
+		lines = append(lines, award.Summary(k.d.Ranks.Get(ctx, r.GuildID), r.Outcome.PointsGiven, names.Of))
 	}
-	for _, id := range r.team {
-		r.d.Catalog.UserChanged(guildID, id)
-	}
-
-	ms, err := membersInOrder(ctx, env, r.team)
-	if err != nil {
-		return approval.Result{}, err
-	}
-	byID := map[string]discord.Member{}
-	for _, m := range ms {
-		byID[m.User.ID.String()] = m
-	}
-
-	lines := []string{str.CAApproved(r.sourceName, r.points)}
-	var warnings []string
-	rankList := r.d.Ranks.Get(ctx, guildID)
-	for _, u := range res {
-		m, ok := byID[u.UserID]
-		if !ok {
-			continue
-		}
-		t, err := ranks.ApplyTransition(ctx, env.Client.Rest, env.GuildID, ranks.Member{ID: m.User.ID, RoleIDs: m.RoleIDs}, rankList, u.Points-u.GivenPoints, u.Points)
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Couldn't update rank roles for %s: %v", m.EffectiveName(), err))
-		}
-		lines = append(lines, award.Format(m.EffectiveName(), u.GivenPoints, u.Points, t))
-	}
-	return approval.Result{Message: strings.Join(lines, "\n"), Warnings: warnings}, nil
+	return strings.Join(lines, "\n")
 }

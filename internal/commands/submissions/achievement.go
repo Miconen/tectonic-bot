@@ -9,7 +9,6 @@ import (
 
 	"github.com/Miconen/tectonic-bot/internal/approval"
 	"github.com/Miconen/tectonic-bot/internal/catalog"
-	"github.com/Miconen/tectonic-bot/internal/deps"
 	"github.com/Miconen/tectonic-bot/internal/opt"
 	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
@@ -49,9 +48,10 @@ func (s *service) achievement(data discord.SlashCommandInteractionData, e *handl
 	}
 
 	return s.approvals.Post(ctx, e, guild, approval.Submission{
-		Content:    str.AchievementRequestSubmitted(name, me.Name),
 		Screenshot: data.Attachment("screenshot"),
-		Request:    &achievementRequest{d: s.d, user: me, name: name},
+		Request:    tectonic.NewMemberRequest{Kind: tectonic.RequestKindAchievement, UserIDs: []string{me.ID}, AchievementName: name},
+		Errors:     str.AchievementErrors(me.Name, name),
+		Content:    func(tectonic.MemberRequest) string { return str.AchievementRequestSubmitted(name, me.Name) },
 	})
 }
 
@@ -80,22 +80,17 @@ func (s *service) achievementAutocomplete(e *handler.AutocompleteEvent) error {
 	return e.AutocompleteResult(catalog.Choices(missing, e.Data.Focused().String(), name, name))
 }
 
-type achievementRequest struct {
-	d    deps.Deps
-	user team.Player
-	name string
+// achievementKind: the submitter gets the achievement.
+type achievementKind struct{}
+
+func (achievementKind) Label(_ context.Context, r tectonic.MemberRequest, names approval.Names) string {
+	return "Achievement: " + r.AchievementName + " — " + names.Of(r.SubmitterID)
 }
 
-func (r *achievementRequest) Kind() string  { return "achievement" }
-func (r *achievementRequest) Label() string { return "Achievement: " + r.name + " — " + r.user.Name }
+func (achievementKind) Denied(_ context.Context, r tectonic.MemberRequest, names approval.Names) string {
+	return str.AchievementDenied(r.AchievementName, names.Of(r.SubmitterID))
+}
 
-func (r *achievementRequest) DenyMessage() string { return str.AchievementDenied(r.name, r.user.Name) }
-
-func (r *achievementRequest) Accept(ctx context.Context, env approval.Env) (approval.Result, error) {
-	guildID := env.GuildID.String()
-	if err := r.d.API.GiveAchievement(ctx, guildID, tectonic.ByUserID(r.user.ID), r.name); err != nil {
-		return approval.Result{}, reply.WithOverrides(err, str.AchievementErrors(r.user.Name, r.name))
-	}
-	r.d.Catalog.UserChanged(guildID, r.user.ID)
-	return approval.Result{Message: strings.Join([]string{str.AchievementApproved(r.name), str.AchievementGranted(r.name, r.user.Name)}, "\n")}, nil
+func (achievementKind) Approved(_ context.Context, r tectonic.MemberRequest, names approval.Names) string {
+	return strings.Join([]string{str.AchievementApproved(r.AchievementName), str.AchievementGranted(r.AchievementName, names.Of(r.SubmitterID))}, "\n")
 }
