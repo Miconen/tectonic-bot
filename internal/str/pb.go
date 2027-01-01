@@ -7,6 +7,7 @@ const (
 	PBFailedUpdatingEmbed  = "Failed to update the leaderboard embed. The time was saved but the display may be out of date."
 	PBSoloOnlyBoss         = "Selected boss can't include more than one player."
 	PBInvalidFiveNightmare = "Invalid amount of players for 5-man nightmare."
+	PBUntrackedTeamSize    = "PBs aren't tracked for a team of %d here: teams of %s only."
 	PBDuplicatePlayers     = "Each player can only be listed once."
 	PBNoRecordYet          = "`No record yet`"
 	PBUnknownBoss          = "That boss isn't available for PB submissions."

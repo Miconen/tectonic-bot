@@ -35,8 +35,8 @@ type variant struct {
 }
 
 var variants = []variant{
-	{name: "cox", timeDesc: "CoX pb time", maxPlayers: 8, bossFor: scaled("cox", 1, 2, 3, 5)},
-	{name: "cm", timeDesc: "CoX: CM pb time", maxPlayers: 8, bossFor: scaled("cm", 1, 2, 3, 5)},
+	{name: "cox", timeDesc: "CoX pb time", maxPlayers: 5, bossFor: bySize("cox"), validate: sizes(1, 2, 3, 5)},
+	{name: "cm", timeDesc: "CoX: CM pb time", maxPlayers: 5, bossFor: bySize("cm"), validate: sizes(1, 2, 3, 5)},
 	{name: "toa", timeDesc: "ToA pb time", maxPlayers: 8, raidLevel: true, bossFor: toa},
 	{name: "tob", timeDesc: "Tob pb time", maxPlayers: 5, bossFor: bySize("tob")},
 	{name: "hmt", timeDesc: "HMT pb time", maxPlayers: 5, bossFor: bySize("hmt")},
@@ -75,16 +75,32 @@ func bySize(base string) func(int, int) string {
 	return func(n, _ int) string { return fmt.Sprintf("%s_%d", base, n) }
 }
 
-// scaled is bySize with only some sizes tracked; others go under "any".
-func scaled(base string, sizes ...int) func(int, int) string {
-	return func(n, _ int) string {
-		for _, s := range sizes {
-			if s == n {
-				return fmt.Sprintf("%s_%d", base, n)
+// sizes refuses team sizes the clan doesn't track (CoX has no 4-man board).
+func sizes(tracked ...int) func(string, int) error {
+	return func(_ string, n int) error {
+		for _, t := range tracked {
+			if t == n {
+				return nil
 			}
 		}
-		return base + "_any"
+		return reply.UserError(fmt.Sprintf(str.PBUntrackedTeamSize, n, joinSizes(tracked)))
 	}
+}
+
+// joinSizes writes 1, 2, 3 or 5.
+func joinSizes(ns []int) string {
+	out := ""
+	for i, n := range ns {
+		switch {
+		case i == 0:
+		case i == len(ns)-1:
+			out += " or "
+		default:
+			out += ", "
+		}
+		out += strconv.Itoa(n)
+	}
+	return out
 }
 
 // toa files raids under solo/team and the raid level bracket: toa_team_400.

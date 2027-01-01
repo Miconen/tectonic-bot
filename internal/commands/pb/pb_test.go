@@ -16,7 +16,6 @@ import (
 var testBosses = []tectonic.Boss{
 	{Name: "cox_1", DisplayName: "Solo", Category: "Chambers of Xeric"},
 	{Name: "cox_3", DisplayName: "Trio", Category: "Chambers of Xeric"},
-	{Name: "cox_any", DisplayName: "Any", Category: "Chambers of Xeric"},
 	{Name: "toa_solo_150", DisplayName: "Solo 150+", Category: "Tombs of Amascut"},
 	{Name: "toa_team_400", DisplayName: "Team 400+", Category: "Tombs of Amascut"},
 	{Name: "nm_1", DisplayName: "Solo", Category: "Nightmare"},
@@ -44,9 +43,8 @@ func TestBossNames(t *testing.T) {
 		want        string
 	}{
 		{"cox", 1, 0, "cox_1"},
-		{"cox", 4, 0, "cox_any"},
 		{"cox", 5, 0, "cox_5"},
-		{"cm", 8, 0, "cm_any"},
+		{"cm", 2, 0, "cm_2"},
 		{"toa", 1, 299, "toa_solo_150"},
 		{"toa", 3, 400, "toa_team_400"},
 		{"toa", 2, 600, "toa_team_500"},
@@ -58,6 +56,23 @@ func TestBossNames(t *testing.T) {
 	for _, c := range cases {
 		if got := find(c.variant).bossFor(c.size, c.level); got != c.want {
 			t.Errorf("%s(%d, %d) = %s, want %s", c.variant, c.size, c.level, got, c.want)
+		}
+	}
+}
+
+// CoX and CM are tracked for 1, 2, 3 and 5 players; a 4-man is refused, not filed elsewhere.
+func TestCoxSizes(t *testing.T) {
+	for _, name := range []string{"cox", "cm"} {
+		v := find(name)
+		for _, n := range []int{1, 2, 3, 5} {
+			if err := v.validate(v.bossFor(n, 0), n); err != nil {
+				t.Errorf("%s with %d: %v", name, n, err)
+			}
+		}
+		err := v.validate(v.bossFor(4, 0), 4)
+		var ue reply.UserError
+		if !errors.As(err, &ue) || !strings.Contains(string(ue), "1, 2, 3 or 5") {
+			t.Errorf("%s with 4: %v", name, err)
 		}
 	}
 }
@@ -95,8 +110,8 @@ func TestCommandShape(t *testing.T) {
 	}
 
 	cox := subcommand(cmd, "cox")
-	if last := cox.Options[len(cox.Options)-1].OptionName(); last != "player8" {
-		t.Errorf("cox last option = %s, want player8", last)
+	if last := cox.Options[len(cox.Options)-1].OptionName(); last != "player5" {
+		t.Errorf("cox last option = %s, want player5", last)
 	}
 
 	sep := subcommand(cmd, "sepulchre")
