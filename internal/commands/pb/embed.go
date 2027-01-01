@@ -187,3 +187,48 @@ func redrawCategory(ctx context.Context, r rest.Rest, guildID snowflake.ID, g te
 	_, err = r.UpdateMessage(channelID, messageID, discord.MessageUpdate{Embeds: &embeds}, rest.WithCtx(ctx))
 	return err
 }
+
+// RedrawBosses redraws the boards that show any of bosses, each board once.
+// Bosses on no board, and boards without an embed, are skipped. It returns
+// the first error after trying every board.
+func RedrawBosses(ctx context.Context, api *tectonic.Client, r rest.Rest, guildID snowflake.ID, bosses []string) error {
+	g, err := api.GetDetailedGuild(ctx, guildID.String())
+	if err != nil {
+		return err
+	}
+	var cats []boardCategory
+	seen := map[string]bool{}
+	for _, b := range bosses {
+		c, ok := categoryFor(g, b)
+		if ok && !seen[c.Name] {
+			seen[c.Name] = true
+			cats = append(cats, c)
+		}
+	}
+	return redrawEach(ctx, r, guildID, g, cats)
+}
+
+// RedrawAll redraws every board the guild has an embed for.
+func RedrawAll(ctx context.Context, api *tectonic.Client, r rest.Rest, guildID snowflake.ID) error {
+	g, err := api.GetDetailedGuild(ctx, guildID.String())
+	if err != nil {
+		return err
+	}
+	return redrawEach(ctx, r, guildID, g, boards(g))
+}
+
+func redrawEach(ctx context.Context, r rest.Rest, guildID snowflake.ID, g tectonic.DetailedGuild, cats []boardCategory) error {
+	if g.PBChannelID == nil {
+		return nil
+	}
+	var first error
+	for _, c := range cats {
+		if c.messageID == "" {
+			continue
+		}
+		if err := redrawCategory(ctx, r, guildID, g, c); err != nil && first == nil {
+			first = fmt.Errorf("redraw %s board: %w", c.Name, err)
+		}
+	}
+	return first
+}

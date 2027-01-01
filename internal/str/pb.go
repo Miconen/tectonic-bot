@@ -36,8 +36,10 @@ func PBNeedsPlayers(n int) string {
 	return fmt.Sprintf("This boss needs exactly %d players.", n)
 }
 
-func PBPointsFailed(reason string) string {
-	return "Points could not be awarded, give them with `/moderation points source`: " + reason
+// PBRolesFailed: the record and its points are saved, only the rank roles or
+// the summary failed. Giving the points again would double them.
+func PBRolesFailed(reason string) string {
+	return "Points were given, but rank roles could not be updated (don't give the points again): " + reason
 }
 
 // times.*
