@@ -46,6 +46,10 @@ const (
 	maxBackoff = time.Minute
 	// handleTimeout bounds the Discord and API work for one notification.
 	handleTimeout = 30 * time.Second
+	// resyncTimeout bounds redrawing every board of one guild. Discord
+	// rate-limits message edits, so a full redraw takes longer than one
+	// notification's work.
+	resyncTimeout = 5 * time.Minute
 )
 
 // Run follows the change feed until ctx ends, reconnecting with backoff.
@@ -74,8 +78,13 @@ func (f *Feed) Run(ctx context.Context) {
 // disconnected.
 func (f *Feed) resync(ctx context.Context) {
 	for _, g := range f.Guilds() {
-		ctx, cancel := context.WithTimeout(ctx, handleTimeout)
-		if err := pb.RedrawAll(ctx, f.API, f.Rest, g); err != nil {
+		ctx, cancel := context.WithTimeout(ctx, resyncTimeout)
+		var apiErr *tectonic.APIError
+		switch err := pb.RedrawAll(ctx, f.API, f.Rest, g); {
+		case errors.As(err, &apiErr) && apiErr.Code == tectonic.CodeGuildNotFound:
+			// A server the bot is in but the API doesn't track has no boards.
+			slog.Debug("Resync: guild not set up in the API", "guild_id", g)
+		case err != nil:
 			slog.Warn("Resync: redrawing boards failed", "guild_id", g, "err", err)
 		}
 		cancel()
