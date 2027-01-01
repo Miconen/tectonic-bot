@@ -66,11 +66,12 @@ type GuildRank struct {
 }
 
 type Guild struct {
-	GuildID       string  `json:"guild_id"`
-	PBChannelID   *string `json:"pb_channel_id"`
-	ModChannelID  *string `json:"mod_channel_id"`
-	LogChannelID  *string `json:"log_channel_id"`
-	PositionCount int     `json:"position_count"`
+	GuildID         string  `json:"guild_id"`
+	PBChannelID     *string `json:"pb_channel_id"`
+	ModChannelID    *string `json:"mod_channel_id"`
+	LogChannelID    *string `json:"log_channel_id"`
+	PointsChannelID *string `json:"points_channel_id"`
+	PositionCount   int     `json:"position_count"`
 }
 
 type Boss struct {

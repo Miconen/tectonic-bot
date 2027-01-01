@@ -79,6 +79,8 @@ var Command = discord.SlashCommandCreate{
 				TextChannel("channel", "Channel for approval requests")),
 			Sub("logchannel", "Set the logging channel",
 				TextChannel("channel", "Channel for logging")),
+			Sub("pointschannel", "Set the channel the website tells members about points in",
+				TextChannel("channel", "Channel for points given from the website")),
 			Sub("positioncount", "Set how many positions (1st, 2nd, 3rd...) are tracked per boss",
 				IntRange("count", "Number of positions to track (1-10)", 1, 10)),
 		),
@@ -152,6 +154,7 @@ func Register(r handler.Router, d deps.Deps) {
 		r.Route("/settings", func(r handler.Router) {
 			r.SlashCommand("/modchannel", m.setModChannel)
 			r.SlashCommand("/logchannel", m.setLogChannel)
+			r.SlashCommand("/pointschannel", m.setPointsChannel)
 			r.SlashCommand("/positioncount", m.setPositionCount)
 		})
 

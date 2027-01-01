@@ -9,10 +9,11 @@ import (
 
 // GuildUpdate changes guild settings. Nil fields are left as they are.
 type GuildUpdate struct {
-	ModChannelID  *string   `json:"mod_channel_id,omitempty"`
-	LogChannelID  *string   `json:"log_channel_id,omitempty"`
-	PBUpdate      *PBUpdate `json:"pb_update,omitempty"`
-	PositionCount *int      `json:"position_count,omitempty"`
+	ModChannelID    *string   `json:"mod_channel_id,omitempty"`
+	LogChannelID    *string   `json:"log_channel_id,omitempty"`
+	PointsChannelID *string   `json:"points_channel_id,omitempty"`
+	PBUpdate        *PBUpdate `json:"pb_update,omitempty"`
+	PositionCount   *int      `json:"position_count,omitempty"`
 }
 
 // PBUpdate stores where the PB embeds live (one message per category).
