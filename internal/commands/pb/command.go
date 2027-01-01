@@ -87,6 +87,7 @@ func choices(v variant, bosses []tectonic.Boss) []discord.ApplicationCommandOpti
 // Register routes every /pb subcommand to the same submit handler.
 func Register(r handler.Router, d deps.Deps, bosses Bosses, approvals *approval.Service) {
 	s := &submitter{d: d, bosses: bosses, approvals: approvals}
+	approvals.Handle(tectonic.RequestKindPB, kind{d: d, bosses: bosses})
 	r.Route("/pb", func(r handler.Router) {
 		for _, v := range variants {
 			r.SlashCommand("/"+v.name, func(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/Miconen/tectonic-bot/internal/approval"
 	"github.com/Miconen/tectonic-bot/internal/deps"
-	"github.com/Miconen/tectonic-bot/internal/members"
 	"github.com/Miconen/tectonic-bot/internal/opt"
 	"github.com/Miconen/tectonic-bot/internal/reply"
 	"github.com/Miconen/tectonic-bot/internal/str"
@@ -24,6 +23,9 @@ var Commands = []discord.ApplicationCommandCreate{splitCommand, caCommand, achie
 // Register adds /split, /ca and /achievement.
 func Register(r handler.Router, d deps.Deps, approvals *approval.Service) {
 	s := &service{d: d, approvals: approvals}
+	approvals.Handle(tectonic.RequestKindSplit, splitKind{d: d})
+	approvals.Handle(tectonic.RequestKindCA, caKind{d: d})
+	approvals.Handle(tectonic.RequestKindAchievement, achievementKind{})
 	r.SlashCommand("/split", s.split)
 	r.SlashCommand("/ca", s.ca)
 	r.Autocomplete("/ca", s.caAutocomplete)
@@ -57,22 +59,6 @@ func (s *service) begin(ctx context.Context, e *handler.CommandEvent, players []
 func invoker(e *handler.CommandEvent) team.Player {
 	m := e.Member()
 	return team.Player{ID: m.User.ID.String(), Name: m.EffectiveName()}
-}
-
-// membersInOrder fetches members for ids, keeping ids' order and skipping
-// anyone who has left.
-func membersInOrder(ctx context.Context, env approval.Env, ids []string) ([]discord.Member, error) {
-	found, err := members.Fetch(ctx, env.Client.Rest, env.GuildID, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]discord.Member, 0, len(found))
-	for _, id := range ids {
-		if m, ok := found[id]; ok {
-			out = append(out, m)
-		}
-	}
-	return out, nil
 }
 
 func screenshotOption(desc string) opt.Option { return opt.Attachment("screenshot", desc) }

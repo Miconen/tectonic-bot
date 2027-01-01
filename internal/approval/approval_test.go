@@ -1,8 +1,13 @@
 package approval
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/Miconen/tectonic-bot/internal/deps"
+	"github.com/Miconen/tectonic-bot/internal/str"
+	"github.com/Miconen/tectonic-bot/internal/tectonic"
 )
 
 func TestTimeAgo(t *testing.T) {
@@ -21,26 +26,38 @@ func TestTimeAgo(t *testing.T) {
 	}
 }
 
-func TestClaim(t *testing.T) {
-	s := New()
-	s.pending["1"] = &pending{id: "1", guildID: 10}
+// fakeKind renders a fixed text per outcome, naming the submitter.
+type fakeKind struct{}
 
-	if _, err := s.claim("1", 99); err == nil {
-		t.Error("another guild must not see the request")
+func (fakeKind) Label(_ context.Context, r tectonic.MemberRequest, n Names) string {
+	return "label " + n.Of(r.SubmitterID)
+}
+func (fakeKind) Approved(_ context.Context, r tectonic.MemberRequest, n Names) string {
+	return "approved " + n.Of(r.SubmitterID)
+}
+func (fakeKind) Denied(_ context.Context, r tectonic.MemberRequest, n Names) string {
+	return "denied " + n.Of(r.SubmitterID)
+}
+
+func TestRender(t *testing.T) {
+	s := New(deps.Deps{})
+	s.Handle("fake", fakeKind{})
+	names := Names{"1": "Alice"}
+	ctx := context.Background()
+
+	cases := []struct {
+		req  tectonic.MemberRequest
+		want string
+	}{
+		{tectonic.MemberRequest{Kind: "fake", Status: "approved", SubmitterID: "1"}, "approved Alice"},
+		{tectonic.MemberRequest{Kind: "fake", Status: "denied", SubmitterID: "2"}, "denied <@2>"},
+		{tectonic.MemberRequest{Kind: "fake", Status: "denied", SubmitterID: "1", DenyReason: "Cropped"}, "denied Alice\n**Reason:** Cropped"},
+		{tectonic.MemberRequest{Kind: "fake", Status: "cancelled", SubmitterID: "1"}, str.RequestCancelled("label Alice")},
+		{tectonic.MemberRequest{Kind: "unknown", Status: "approved"}, str.RequestResolvedUnknown("approved")},
 	}
-	p, err := s.claim("1", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.claim("1", 10); err == nil {
-		t.Error("second moderator should be told it's in progress")
-	}
-	s.release(p, false)
-	if _, err := s.claim("1", 10); err != nil {
-		t.Errorf("released request should be claimable again: %v", err)
-	}
-	s.release(p, true)
-	if _, err := s.claim("1", 10); err == nil {
-		t.Error("finished request should be gone")
+	for _, c := range cases {
+		if got := s.renderWith(ctx, c.req, names); got != c.want {
+			t.Errorf("%s/%s: got %q, want %q", c.req.Kind, c.req.Status, got, c.want)
+		}
 	}
 }

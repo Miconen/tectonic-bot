@@ -22,13 +22,21 @@ type PointsChanged struct {
 	UserIDs []string `json:"user_ids"`
 }
 
+// RequestsResolved: member requests were approved, denied or cancelled, from
+// any app.
+type RequestsResolved struct {
+	GuildID    string  `json:"guild_id"`
+	RequestIDs []int64 `json:"request_ids"`
+}
+
 // Change is one notification from the API's change feed (tectonic-api#97).
-// Exactly one of Records and Points is set. ActionID is the history action
+// Exactly one of Records, Points and Requests is set. ActionID is the history action
 // the change came from.
 type Change struct {
 	ActionID string
 	Records  *RecordsChanged
 	Points   *PointsChanged
+	Requests *RequestsResolved
 }
 
 // StreamChanges connects to the change feed and calls onOpen once connected,
@@ -99,6 +107,9 @@ func decodeChange(id, event, data string) (Change, bool) {
 	case "points.changed":
 		ch.Points = &PointsChanged{}
 		return ch, json.Unmarshal([]byte(data), ch.Points) == nil
+	case "requests.resolved":
+		ch.Requests = &RequestsResolved{}
+		return ch, json.Unmarshal([]byte(data), ch.Requests) == nil
 	}
 	return ch, false
 }

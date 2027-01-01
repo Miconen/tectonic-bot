@@ -72,24 +72,21 @@ func (s *submitter) submit(v variant, data discord.SlashCommandInteractionData, 
 		return reply.UserError(str.PBNotFaster(strings.ToLower(valueLabel(boss)), display(boss, value), display(boss, cutoff)))
 	}
 
+	// For the source's name; the API works out the points.
 	points, err := s.d.Sources.Resolve(ctx, guildID, clanPBSource)
 	if err != nil {
 		return reply.WithOverrides(err, str.GuildErrors(str.GuildArgs{PointSource: clanPBSource}))
 	}
 
-	pv := preview.Build(ctx, s.d.API, s.d.Ranks, guildID, team.IDs(players), points.Points)
-
-	req := &request{
-		d:      s.d,
-		boss:   boss,
-		value:  value,
-		team:   team.IDs(players),
-		points: points,
-	}
+	ids := team.IDs(players)
 	return s.approvals.Post(ctx, e, guild.Guild, approval.Submission{
-		Content:    str.PBRequestSubmitted(req.title(), valueLabel(boss), displayWithTicks(boss, value), points.Name, points.Points, pv),
 		Screenshot: data.Attachment("screenshot"),
-		Request:    req,
+		Request:    tectonic.NewMemberRequest{Kind: tectonic.RequestKindPB, UserIDs: ids, BossName: boss.Name, Value: value},
+		Errors:     str.RecordErrors(),
+		Content: func(r tectonic.MemberRequest) string {
+			pv := preview.Build(ctx, s.d.API, s.d.Ranks, guildID, ids, r.Points)
+			return str.PBRequestSubmitted(title(boss), valueLabel(boss), displayWithTicks(boss, value), points.Name, r.Points, pv)
+		},
 	})
 }
 

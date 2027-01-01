@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"github.com/Miconen/tectonic-bot/internal/approval"
 	"testing"
 
 	"github.com/disgoorg/disgo/discord"
@@ -38,7 +39,7 @@ func (r *recorder) Group(fn func(handler.Router))                          { fn(
 func TestEveryCommandIsRouted(t *testing.T) {
 	bosses := []tectonic.Boss{{Name: "zulrah", DisplayName: "Zulrah", Category: "Miscellaneous"}}
 	rec := &recorder{seen: map[string]bool{}}
-	Register(rec, deps.Deps{}, bosses)
+	Register(rec, deps.Deps{}, bosses, approval.New(deps.Deps{}))
 
 	want := map[string]bool{}
 	for _, def := range Definitions(bosses) {

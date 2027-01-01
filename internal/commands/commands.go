@@ -33,10 +33,9 @@ func Definitions(bosses []tectonic.Boss) []discord.ApplicationCommandCreate {
 	return append(defs, approval.Commands...)
 }
 
-// Register adds every command's handlers to the router.
-func Register(r handler.Router, d deps.Deps, bosses []tectonic.Boss) {
-	approvals := approval.New()
-
+// Register adds every command's handlers to the router. The change feed
+// shares approvals, to update requests resolved in other apps.
+func Register(r handler.Router, d deps.Deps, bosses []tectonic.Boss, approvals *approval.Service) {
 	profile.Register(r, d)
 	moderation.Register(r, d)
 	event.Register(r, d)
