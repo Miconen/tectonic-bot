@@ -57,6 +57,11 @@ const (
 	CodeGuildRankExists
 	CodeWomUserNotFound
 	CodeWomCompetitionNotFound
+	CodePointsAlreadyGiven
+	CodeGuildWomGroupNotSet
+	CodeWomCompetitionNotFinished
+	CodeWomGroupNotFound
+	CodeTeamSizeWrong // the team doesn't have the number of members the boss takes
 )
 
 // Server-side errors
@@ -74,7 +79,7 @@ const CodeUntreated Code = 10000
 func (c Code) Known() bool {
 	switch {
 	case c >= CodeWrongParams && c <= CodeAPIRateLimited,
-		c >= CodeGuildNotFound && c <= CodeWomCompetitionNotFound,
+		c >= CodeGuildNotFound && c <= CodeTeamSizeWrong,
 		c >= CodeAPIUnavailable && c <= CodeWomRateLimited,
 		c == CodeUntreated:
 		return true
