@@ -63,6 +63,18 @@ func (m *mod) setLogChannel(data cmdData, e *cmdEvent) error {
 	})
 }
 
+// setPointsChannel: the website posts there when a moderator gives points
+// from it and ticks "Post in Discord".
+func (m *mod) setPointsChannel(data cmdData, e *cmdEvent) error {
+	id := data.Channel("channel").ID.String()
+	return m.updateSetting(e, setting{
+		field:  "Points channel",
+		show:   func(g tectonic.Guild) string { return str.ChannelMention(g.PointsChannelID) },
+		update: tectonic.GuildUpdate{PointsChannelID: &id},
+		to:     str.ChannelMention(&id),
+	})
+}
+
 func (m *mod) setPositionCount(data cmdData, e *cmdEvent) error {
 	n := data.Int("count")
 	return m.updateSetting(e, setting{
